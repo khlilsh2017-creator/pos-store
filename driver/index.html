@@ -1974,6 +1974,13 @@
             return !finishedStatuses.includes(s);
         }
 
+        function belongsToDriver(order, driverId) {
+            if (!order || !driverId) return true;
+            const oid = order.driver_id ?? order.assigned_driver_id;
+            if (oid === undefined || oid === null || oid === '') return true;
+            return String(oid) === String(driverId);
+        }
+
         function filterOrdersByPeriod(orders, period) {
             if (!Array.isArray(orders)) return [];
             if (!period || period === 'all') return orders;
@@ -2074,7 +2081,7 @@
             const driverId = getDriverId();
             if (!driverId) return;
             getAll(STORES.ORDERS).then(localOrders => {
-                currentOrders = localOrders.filter(o => o.driver_id == driverId);
+                currentOrders = localOrders.filter(o => belongsToDriver(o, driverId));
                 applyFiltersAndRender();
                 showOfflineNotice();
             });
@@ -2108,6 +2115,7 @@
                         <select id="statusFilter" onchange="applyFilters()">
                             <option value="">الكل</option>
                             <option value="جديد">جديد</option>
+                            <option value="مُسند لمندوب">مُسند لمندوب</option>
                             <option value="جاهز للتوصيل">جاهز للتوصيل</option>
                             <option value="قيد التوصيل">قيد التوصيل</option>
                             <option value="تم التسليم">تم التسليم</option>
@@ -2620,30 +2628,18 @@ function renderOrders(orders) {
 
     const driverId = getDriverId();
     if (driverId) {
-        orders = orders.filter(o => o.driver_id == driverId);
+        orders = orders.filter(o => belongsToDriver(o, driverId));
     }
 
-    // --- التعديل الذكي: إخفاء طلبات الأيام القادمة ---
-    const now = new Date();
-    const endOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999).getTime();
-
-    orders = orders.filter(o => {
-        const rawDate = o.order_date || o.created_at;
-        if (!rawDate) return true;
-        const orderTime = new Date(rawDate.replace(' ', 'T') + 'Z').getTime();
-        return orderTime <= endOfToday;
-    });
-    // ---------------------------------------------
-
     if (!orders || orders.length === 0) {
-        container.innerHTML = `<div class="empty-state"><span class="empty-icon">📭</span><span>لا توجد طلبات اليوم تطابق الفلتر</span></div>`;
+        container.innerHTML = `<div class="empty-state"><span class="empty-icon">📭</span><span>لا توجد طلبات تطابق الفلتر</span></div>`;
         return;
     }
 
-    // ترتيب الطلبات حسب التاريخ والوقت (الأحدث أولاً)
+    // ترتيب الطلبات حسب التاريخ والوقت (الأحدث أولاً) باستخدام parseOrderDate الآمن
     const sortedOrders = [...orders].sort((a, b) => {
-        const dateA = new Date((a.order_date || a.created_at || '').replace(' ', 'T') + 'Z').getTime() || 0;
-        const dateB = new Date((b.order_date || b.created_at || '').replace(' ', 'T') + 'Z').getTime() || 0;
+        const dateA = parseOrderDate(a)?.getTime() || 0;
+        const dateB = parseOrderDate(b)?.getTime() || 0;
         return dateB - dateA;
     });
 
@@ -2671,9 +2667,8 @@ function renderOrders(orders) {
 
         // معالجة وتنسيق تاريخ الطلب لعرضه للمندوب
         let formattedDate = 'تاريخ غير محدد';
-        const rawDate = order.order_date || order.created_at;
-        if (rawDate) {
-            const dateObj = new Date(rawDate.replace(' ', 'T') + 'Z');
+        const dateObj = parseOrderDate(order);
+        if (dateObj) {
             formattedDate = dateObj.toLocaleString('ar-SA', {
                 year: 'numeric', month: '2-digit', day: '2-digit',
                 hour: '2-digit', minute: '2-digit', hour12: true
@@ -2967,9 +2962,21 @@ function renderOrders(orders) {
             if (!order || !order.items || order.items.length === 0) {
                 if (navigator.onLine) {
                     try {
-                        const data = await apiCall(`/orders/${orderId}`, 'GET');
-                        if (data && data.order) {
-                            order = data.order;
+                        let fetchedOrder = null;
+                        try {
+                            const data = await apiCall(`/driver/orders/${orderId}`, 'GET');
+                            if (data && data.order) fetchedOrder = data.order;
+                        } catch (_) {
+                            // احتياطي في حال لم يُحدّث السيرفر بعد: جلب الأصناف من المسار القائم
+                            if (order) {
+                                const itemsRes = await apiCall(`/driver/order-items?order_id=${orderId}`, 'GET');
+                                if (itemsRes && Array.isArray(itemsRes.items)) {
+                                    fetchedOrder = { ...order, items: itemsRes.items };
+                                }
+                            }
+                        }
+                        if (fetchedOrder) {
+                            order = { ...(order || {}), ...fetchedOrder, driver_id: fetchedOrder.driver_id ?? fetchedOrder.assigned_driver_id ?? Number(getDriverId()) };
                             const idx = currentOrders.findIndex(o => String(o.id) === String(orderId));
                             if (idx !== -1) currentOrders[idx] = { ...currentOrders[idx], ...order };
                             else currentOrders.push(order);
@@ -2993,10 +3000,9 @@ function renderOrders(orders) {
             const items = order.items || [];
             const sortedItems = [...items].sort((a, b) => (b.id || 0) - (a.id || 0));
 
-            let rawDate = order.order_date || order.created_at || '';
             let formattedDate = 'غير محدد';
-            if (rawDate) {
-                const dateObj = new Date(rawDate.replace(' ', 'T') + 'Z');
+            const dateObj = parseOrderDate(order);
+            if (dateObj) {
                 formattedDate = dateObj.toLocaleString('ar-SA', {
                     year: 'numeric', month: '2-digit', day: '2-digit',
                     hour: '2-digit', minute: '2-digit', hour12: true
@@ -3291,12 +3297,13 @@ function renderOrders(orders) {
 
         async function loadOrderDetails(orderId) {
             try {
-                const data = await apiCall(`/orders/${orderId}`, 'GET');
-                if (data.order) {
-                    const existing = currentOrders.find(o => String(o.id) === String(data.order.id));
-                    if (existing) Object.assign(existing, data.order);
-                    else currentOrders.push(data.order);
-                    showInvoice(data.order.id);
+                const data = await apiCall(`/driver/orders/${orderId}`, 'GET');
+                if (data && data.order) {
+                    const loadedOrder = { ...data.order, driver_id: data.order.driver_id ?? data.order.assigned_driver_id ?? Number(getDriverId()) };
+                    const existing = currentOrders.find(o => String(o.id) === String(loadedOrder.id));
+                    if (existing) Object.assign(existing, loadedOrder);
+                    else currentOrders.push(loadedOrder);
+                    showInvoice(loadedOrder.id);
                 } else {
                     showToast('❌ لم نجد الطلب');
                 }
@@ -3469,7 +3476,7 @@ function renderOrders(orders) {
             const driverId = getDriverId();
             if (!driverId) return;
             getAll(STORES.ORDERS).then(localOrders => {
-                const driverOrders = localOrders.filter(o => o.driver_id == driverId);
+                const driverOrders = localOrders.filter(o => belongsToDriver(o, driverId));
                 if (driverOrders.length === 0) {
                     // لا توجد بيانات محلية، اعرض رسالة واضحة
                     document.getElementById('mainContent').innerHTML = `
@@ -4199,7 +4206,7 @@ function renderOrders(orders) {
                         if (response.order) {
                             const serverOrder = response.order;
                             const idx = currentOrders.findIndex(o => String(o.id) === String(orderId));
-                            const confirmedOrder = { ...serverOrder, _pendingSync: false };
+                            const confirmedOrder = { ...serverOrder, driver_id: serverOrder.driver_id ?? serverOrder.assigned_driver_id ?? Number(getDriverId()), _pendingSync: false };
                             if (idx !== -1) currentOrders[idx] = confirmedOrder;
                             else currentOrders.push(confirmedOrder);
                             await updateOrderLocally(confirmedOrder);
@@ -4570,7 +4577,7 @@ function renderOrders(orders) {
             if (!driverId) return false;
             try {
                 const localOrders = await getAll(STORES.ORDERS);
-                const driverOrders = (localOrders || []).filter(o => o.driver_id == driverId);
+                const driverOrders = (localOrders || []).filter(o => belongsToDriver(o, driverId));
                 if (driverOrders && driverOrders.length > 0) {
                     currentOrders = driverOrders;
                     const savedBalance = parseFloat(localStorage.getItem('driverBalance')) || totalBalance || 0;
@@ -4638,7 +4645,7 @@ function renderOrders(orders) {
             // التأكد من جاهزية الطلبات محلياً قبل فتح النافذة لضمان دقة العدد 100%
             if (!currentOrders || currentOrders.length === 0) {
                 getAll(STORES.ORDERS).then(localOrders => {
-                    const driverOrders = (localOrders || []).filter(o => o.driver_id == driverId);
+                    const driverOrders = (localOrders || []).filter(o => belongsToDriver(o, driverId));
                     if (driverOrders && driverOrders.length > 0) {
                         currentOrders = driverOrders;
                     }
@@ -5285,7 +5292,7 @@ function renderOrders(orders) {
                         if (response.order) {
                             const serverOrder = response.order;
                             const idx = currentOrders.findIndex(o => String(o.id) === String(orderId));
-                            const confirmedOrder = { ...serverOrder, _pendingSync: false };
+                            const confirmedOrder = { ...serverOrder, driver_id: serverOrder.driver_id ?? serverOrder.assigned_driver_id ?? Number(getDriverId()), _pendingSync: false };
                             if (idx !== -1) currentOrders[idx] = confirmedOrder;
                             else currentOrders.push(confirmedOrder);
                             await updateOrderLocally(confirmedOrder);
