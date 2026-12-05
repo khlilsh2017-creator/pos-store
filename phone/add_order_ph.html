@@ -509,41 +509,111 @@
         }
 
         .main-content {
-            padding: 10px;
+            padding: 0 10px 10px;
             padding-bottom: calc(60px + var(--safe-bottom, 0px));
         }
 
-        /* --- NEW TOP SEARCH BAR --- */
+        /* --- NEW MODERN TOP SEARCH BAR --- */
         .top-search-bar {
             background: var(--card);
             border-radius: var(--radius);
-            padding: 6px 10px;
-            margin-bottom: 8px;
+            padding: 8px 10px;
+            margin: 10px 10px 12px;
             border: 1px solid var(--border);
-            box-shadow: var(--shadow);
-            position: sticky;
-            top: calc(var(--nav-height) + 4px);
-            z-index: 40;
-            transition: background 0.3s;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.05);
+            position: relative;
+            z-index: 30;
+            transition: background 0.3s, border-color 0.3s;
         }
         .top-search-bar .search-row {
             display: flex;
             align-items: center;
-            gap: 6px;
+            gap: 8px;
             flex-wrap: nowrap;
         }
-        .top-search-bar .search-row input {
+        .search-input-wrapper {
+            position: relative;
             flex: 1;
+            display: flex;
+            align-items: center;
             min-width: 0;
-            min-height: 38px;
-            font-size: 0.85rem;
         }
-        .top-search-bar .search-row .btn {
-            width: auto;
-            min-height: 38px;
-            padding: 6px 10px;
-            font-size: 0.8rem;
-            flex-shrink: 0;
+        .search-input-wrapper .search-icon {
+            position: absolute;
+            right: 12px;
+            color: var(--muted);
+            font-size: 0.95rem;
+            pointer-events: none;
+            transition: color 0.2s;
+        }
+        .search-input-wrapper input#top-search-input {
+            width: 100%;
+            min-height: 44px;
+            padding: 0 38px 0 36px;
+            font-size: 0.88rem;
+            border-radius: 12px;
+            border: 1.5px solid var(--border);
+            background: var(--bg);
+            color: var(--text);
+            transition: var(--transition);
+        }
+        .search-input-wrapper input#top-search-input:focus {
+            border-color: var(--primary);
+            background: var(--card);
+            box-shadow: 0 0 0 3px rgba(26, 86, 219, 0.12);
+            outline: none;
+        }
+        .search-input-wrapper:focus-within .search-icon {
+            color: var(--primary);
+        }
+        .search-clear-btn {
+            position: absolute;
+            left: 6px;
+            width: 32px;
+            height: 32px;
+            background: transparent;
+            border: none;
+            color: var(--muted);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            border-radius: 50%;
+            font-size: 1rem;
+            transition: color 0.2s, transform 0.15s;
+        }
+        .search-clear-btn:active {
+            color: var(--danger);
+            transform: scale(0.92);
+        }
+        .top-search-bar .btn {
+            width: auto !important;
+            min-height: 44px;
+        }
+        .top-search-bar .btn-search-go {
+            width: 44px !important;
+            min-width: 44px !important;
+            max-width: 44px !important;
+            height: 44px;
+            padding: 0 !important;
+            border-radius: 12px;
+            font-weight: 700;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            flex: 0 0 44px !important;
+        }
+        .top-search-bar .btn-add-product-top {
+            width: auto !important;
+            height: 44px;
+            padding: 0 14px !important;
+            border-radius: 12px;
+            font-weight: 700;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            flex: 0 0 auto !important;
+            white-space: nowrap;
         }
         .top-search-bar .search-hint {
             display: none;
@@ -601,58 +671,231 @@
             display: none !important;
         }
 
-        /* --- CUSTOMER SUMMARY --- */
+        /* --- CUSTOMER CARD (MODERN INTERACTIVE CARD) --- */
         .customer-row {
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            background: var(--bg);
+            background: var(--card);
             padding: 10px 14px;
-            border-radius: var(--radius-sm);
-            border: 1px solid var(--border);
-            margin-bottom: 10px;
+            border-radius: var(--radius);
+            border: 1.5px dashed var(--border);
+            margin-bottom: 12px;
             cursor: pointer;
-            transition: var(--transition);
-            flex-wrap: wrap;
-            min-height: 48px;
+            transition: all 0.25s ease;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+            min-height: 52px;
+            display: block;
         }
         .customer-row:active {
-            background: var(--card);
+            transform: scale(0.99);
             border-color: var(--primary);
         }
-        .customer-row .icon {
-            font-size: 1.1rem;
-            color: var(--primary);
+        /* Empty State inside customer-row */
+        .customer-empty-view {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            width: 100%;
         }
-        .customer-row .label {
-            font-weight: 600;
-            font-size: 0.8rem;
-            color: var(--text-secondary);
+        .cust-avatar-empty {
+            width: 40px;
+            height: 40px;
+            border-radius: 12px;
+            background: rgba(26, 86, 219, 0.08);
+            color: var(--primary);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.1rem;
+            flex-shrink: 0;
+        }
+        .cust-info-empty {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+            min-width: 0;
         }
         .customer-row .name {
             font-weight: 700;
-            flex: 1;
-            font-size: 0.9rem;
-            min-width: 60px;
+            font-size: 0.92rem;
+            color: var(--text);
         }
         .customer-row .name.empty {
+            color: var(--text);
+            font-weight: 700;
+        }
+        .cust-sub-hint {
+            font-size: 0.72rem;
             color: var(--muted);
-            font-weight: 400;
         }
-        .customer-row .clear-btn {
-            background: transparent;
-            border: none;
-            color: var(--danger);
-            font-size: 0.9rem;
-            padding: 0 4px;
+        .btn-select-badge {
+            padding: 5px 10px;
+            background: var(--primary);
+            color: #fff;
+            border-radius: 8px;
+            font-size: 0.76rem;
+            font-weight: 700;
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            flex-shrink: 0;
+        }
+        /* Selected State inside customer-row */
+        .customer-selected-view {
             display: none;
-        }
-        .customer-row.has-customer .clear-btn {
-            display: block;
+            align-items: center;
+            gap: 12px;
+            width: 100%;
         }
         .customer-row.has-customer {
-            border-color: var(--success);
-            background: var(--success-light);
+            border-style: solid;
+            border-color: #16a34a;
+            background: linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%);
+            box-shadow: 0 3px 12px rgba(22, 163, 74, 0.12);
+        }
+        .cust-avatar-active {
+            width: 42px;
+            height: 42px;
+            border-radius: 12px;
+            background: #16a34a;
+            color: #fff;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.15rem;
+            flex-shrink: 0;
+            box-shadow: 0 2px 8px rgba(22, 163, 74, 0.3);
+        }
+        .cust-details {
+            flex: 1;
+            min-width: 0;
+        }
+        .cust-main-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+            margin-bottom: 2px;
+        }
+        .cust-name-display {
+            font-weight: 800;
+            font-size: 0.95rem;
+            color: #14532d;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        .cust-badge-type {
+            padding: 2px 8px;
+            background: rgba(22, 163, 74, 0.18);
+            color: #15803d;
+            border-radius: 6px;
+            font-size: 0.68rem;
+            font-weight: 700;
+        }
+        .cust-meta-row {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-size: 0.74rem;
+            color: #166534;
+            flex-wrap: wrap;
+        }
+        .cust-phone-display, .cust-address-display {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+        }
+        .cust-actions-group {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            flex-shrink: 0;
+        }
+        .btn-cust-edit {
+            width: 32px;
+            height: 32px;
+            border-radius: 8px;
+            background: rgba(22, 163, 74, 0.15);
+            border: none;
+            color: #15803d;
+            font-size: 0.82rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: background 0.15s;
+        }
+        .btn-cust-edit:active {
+            background: rgba(22, 163, 74, 0.28);
+        }
+        .customer-row .clear-btn, .btn-cust-remove {
+            width: 32px;
+            height: 32px;
+            border-radius: 8px;
+            background: rgba(220, 38, 38, 0.12);
+            border: none;
+            color: #dc2626;
+            font-size: 0.9rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: background 0.15s;
+        }
+        .customer-row .clear-btn:active, .btn-cust-remove:active {
+            background: rgba(220, 38, 38, 0.25);
+        }
+
+        /* Dark Mode overrides for Top Search Bar & Customer Card */
+        .dark-mode .top-search-bar, [data-theme="dark"] .top-search-bar {
+            background: #1e293b;
+            border-color: #334155;
+            box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
+        }
+        .dark-mode .search-input-wrapper input#top-search-input, [data-theme="dark"] .search-input-wrapper input#top-search-input {
+            background: #0f172a;
+            border-color: #334155;
+            color: #f1f5f9;
+        }
+        .dark-mode .search-input-wrapper input#top-search-input:focus, [data-theme="dark"] .search-input-wrapper input#top-search-input:focus {
+            background: #1e293b;
+            border-color: var(--primary-light);
+        }
+        .dark-mode .customer-row, [data-theme="dark"] .customer-row {
+            background: #1e293b;
+            border-color: #334155;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+        }
+        .dark-mode .cust-avatar-empty, [data-theme="dark"] .cust-avatar-empty {
+            background: rgba(59, 130, 246, 0.18);
+            color: #60a5fa;
+        }
+        .dark-mode .customer-row.has-customer, [data-theme="dark"] .customer-row.has-customer {
+            background: #064e3b;
+            border-color: #10b981;
+        }
+        .dark-mode .cust-name-display, [data-theme="dark"] .cust-name-display {
+            color: #f0fdf4;
+        }
+        .dark-mode .cust-badge-type, [data-theme="dark"] .cust-badge-type {
+            background: rgba(16, 185, 129, 0.22);
+            color: #6ee7b7;
+        }
+        .dark-mode .cust-meta-row, [data-theme="dark"] .cust-meta-row {
+            color: #a7f3d0;
+        }
+        .dark-mode .cust-avatar-active, [data-theme="dark"] .cust-avatar-active {
+            background: #10b981;
+            color: #022c22;
+        }
+        .dark-mode .btn-cust-edit, [data-theme="dark"] .btn-cust-edit {
+            background: rgba(16, 185, 129, 0.2);
+            color: #34d399;
+        }
+        .dark-mode .customer-row .clear-btn, [data-theme="dark"] .customer-row .clear-btn,
+        .dark-mode .btn-cust-remove, [data-theme="dark"] .btn-cust-remove {
+            background: rgba(239, 68, 68, 0.2);
+            color: #f87171;
         }
 
         /* --- CART ITEMS with SWIPE --- */
@@ -1831,10 +2074,19 @@
     <!-- ===== TOP SEARCH BAR ===== -->
     <div class="top-search-bar" id="top-search-bar">
         <div class="search-row">
-            <input type="text" id="top-search-input" class="input-field input-field-sm" placeholder="🔍 بحث عن منتج أو باركود (3 أحرف)..." autocomplete="off" />
-            <button class="btn btn-sm btn-primary" id="btn-search-trigger-ph" onclick="triggerSearch()" title="بحث"><i class="fas fa-search"></i></button>
-            <button class="btn btn-sm btn-outline" id="btn-clear-search-ph" onclick="clearSearch()" title="مسح"><i class="fas fa-times"></i></button>
-            <button class="btn btn-sm btn-success" id="btn-open-add-product-modal-top" onclick="openAddProductModal()" style="width:auto; font-weight:700; white-space:nowrap;" title="إضافة منتج جديد"><i class="fas fa-plus"></i> إضافة صنف</button>
+            <div class="search-input-wrapper">
+                <i class="fas fa-search search-icon"></i>
+                <input type="text" id="top-search-input" class="input-field" placeholder="🔍 بحث عن منتج أو باركود..." autocomplete="off" />
+                <button type="button" class="search-clear-btn" id="btn-clear-search-ph" onclick="clearSearch()" title="مسح البحث" aria-label="مسح البحث">
+                    <i class="fas fa-times-circle"></i>
+                </button>
+            </div>
+            <button type="button" class="btn btn-primary btn-search-go" id="btn-search-trigger-ph" onclick="triggerSearch()" title="بحث">
+                <i class="fas fa-arrow-left"></i>
+            </button>
+            <button type="button" class="btn btn-success btn-add-product-top" id="btn-open-add-product-modal-top" onclick="openAddProductModal()" title="إضافة منتج جديد">
+                <i class="fas fa-plus"></i> <span style="font-size:0.78rem;">صنف</span>
+            </button>
         </div>
         <span id="search-hint" style="display:none;"></span>
         <!-- القائمة المنسدلة لنتائج البحث -->
@@ -1854,12 +2106,50 @@
 
         <div class="settings-info" id="settings-info" style="display:none;"></div>
 
-        <!-- ===== CUSTOMER ROW ===== -->
-        <div class="customer-row" id="customer-row" onclick="openCustomerModal()">
-            <span class="icon"><i class="fas fa-user-circle"></i></span>
-            <span class="label">العميل:</span>
-            <span class="name empty" id="customer-name">بدون عميل (اضغط)</span>
-            <button class="clear-btn" id="cust-clear-btn" onclick="event.stopPropagation();clearCustomer()"><i class="fas fa-times-circle"></i></button>
+        <!-- ===== CUSTOMER CARD ===== -->
+        <div class="customer-row" id="customer-row" onclick="openCustomerModal()" role="button" tabindex="0" title="اضغط لاختيار أو تعديل بيانات العميل">
+            <!-- حالة بدون عميل (Empty State) -->
+            <div class="customer-empty-view" id="customer-empty-view">
+                <div class="cust-avatar-empty">
+                    <i class="fas fa-user-plus"></i>
+                </div>
+                <div class="cust-info-empty">
+                    <span class="name empty" id="customer-name">تحديد عميل للطلب</span>
+                    <span class="cust-sub-hint">اضغط لاختيار عميل مسجل أو إدخال هاتف جديد</span>
+                </div>
+                <div class="cust-action-hint">
+                    <span class="btn-select-badge"><i class="fas fa-plus"></i> اختيار</span>
+                </div>
+            </div>
+
+            <!-- حالة وجود عميل محدد (Selected State) -->
+            <div class="customer-selected-view" id="customer-selected-view">
+                <div class="cust-avatar-active">
+                    <i class="fas fa-user-check"></i>
+                </div>
+                <div class="cust-details">
+                    <div class="cust-main-row">
+                        <span class="cust-name-display" id="customer-name-display">--</span>
+                        <span class="cust-badge-type" id="customer-delivery-badge">داخل صنعاء</span>
+                    </div>
+                    <div class="cust-meta-row">
+                        <span class="cust-phone-display" id="customer-phone-display">
+                            <i class="fas fa-phone-alt"></i> <span>--</span>
+                        </span>
+                        <span class="cust-address-display" id="customer-address-display" style="display:none;">
+                            <i class="fas fa-map-marker-alt"></i> <span>--</span>
+                        </span>
+                    </div>
+                </div>
+                <div class="cust-actions-group">
+                    <button type="button" class="btn-cust-edit" title="تعديل بيانات العميل" onclick="event.stopPropagation();openCustomerModal();">
+                        <i class="fas fa-pen"></i>
+                    </button>
+                    <button type="button" class="clear-btn" id="cust-clear-btn" title="إزالة العميل" onclick="event.stopPropagation();clearCustomer();">
+                        <i class="fas fa-times"></i>
+                    </button>
+                </div>
+            </div>
         </div>
 
         <!-- ===== CART SECTION ===== -->
@@ -4302,13 +4592,43 @@
         function updateCustomerSummary() {
             const nameSpan = document.getElementById('customer-name');
             const row = document.getElementById('customer-row');
+            const emptyView = document.getElementById('customer-empty-view');
+            const selectedView = document.getElementById('customer-selected-view');
+            const nameDisplay = document.getElementById('customer-name-display');
+            const phoneDisplay = document.getElementById('customer-phone-display');
+            const addressDisplay = document.getElementById('customer-address-display');
+            const deliveryBadge = document.getElementById('customer-delivery-badge');
+
             if (selectedCustomerData && selectedCustomerData.mainPhone) {
                 const displayName = selectedCustomerData.name || selectedCustomerData.mainPhone;
                 if (nameSpan) { nameSpan.textContent = displayName; nameSpan.classList.remove('empty'); }
                 if (row) row.classList.add('has-customer');
+
+                if (emptyView) emptyView.style.display = 'none';
+                if (selectedView) selectedView.style.display = 'flex';
+
+                if (nameDisplay) nameDisplay.textContent = displayName;
+                if (phoneDisplay) {
+                    const phoneSpan = phoneDisplay.querySelector('span');
+                    if (phoneSpan) phoneSpan.textContent = selectedCustomerData.mainPhone;
+                }
+                if (addressDisplay) {
+                    const addrText = selectedCustomerData.address || selectedCustomerData.governorate || '';
+                    const addrSpan = addressDisplay.querySelector('span');
+                    if (addrSpan) addrSpan.textContent = addrText || 'بدون عنوان محدد';
+                    addressDisplay.style.display = addrText ? 'inline-flex' : 'none';
+                }
+                if (deliveryBadge) {
+                    const delType = selectedCustomerData.deliveryType || selectedCustomerData.delivery_type || 'داخل صنعاء';
+                    deliveryBadge.textContent = delType;
+                    deliveryBadge.style.display = 'inline-block';
+                }
             } else {
-                if (nameSpan) { nameSpan.textContent = 'بدون عميل (اضغط)'; nameSpan.classList.add('empty'); }
+                if (nameSpan) { nameSpan.textContent = 'تحديد عميل للطلب'; nameSpan.classList.add('empty'); }
                 if (row) row.classList.remove('has-customer');
+
+                if (emptyView) emptyView.style.display = 'flex';
+                if (selectedView) selectedView.style.display = 'none';
             }
         }
 
