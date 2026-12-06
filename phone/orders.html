@@ -100,7 +100,7 @@
           </div>
         </div>
         <div class="filters">
-          <select class="select" id="statusFilter"><option value="">كل الحالات</option><option>جديد</option><option>قيد التجهيز</option><option>مُسند لمندوب</option><option>خرج للتوصيل</option><option>تم التسليم</option><option>فشل التسليم</option><option>ملغي</option><option>مرتجع جزئي</option><option>مرتجع كلي</option></select>
+          <select class="select" id="statusFilter"><option value="">كل الحالات</option><option>جديد</option><option>مدفوع مسبقاً</option><option>مُسند لمندوب</option><option>قيد التوصيل</option><option>تم التسليم</option><option>فشل التسليم</option><option>ملغي</option><option>مرتجع جزئي</option><option>مرتجع كلي</option></select>
           <select class="select" id="driverFilter"><option value="">كل المندوبين</option></select>
         </div>
         <div class="orders-quick-actions" style="display:flex;gap:6px;margin-top:8px;">
@@ -459,17 +459,24 @@ function statusClass(status) {
     if (s === 'فشل التسليم' || s === 'ملغي' || s === 'مرتجع جزئي' || s === 'مرتجع كلي' || s === 'failed' || s === 'cancelled' || s === 'returned') return 'failed';
     return 'new';
 }
+const SAFE_OPERATIONAL_ORDER_STATUSES = new Set(['pending', 'جديد', 'مدفوع مسبقاً', 'مُسند لمندوب', 'قيد التوصيل']);
+const ALLOWED_MANUAL_TARGET_STATUSES = ['جديد', 'مُسند لمندوب', 'قيد التوصيل'];
+const REOPENABLE_ORDER_STATUSES = new Set(['ملغي', 'فشل التسليم', 'فشل', 'failed', 'failed_delivery', 'delivery_failed']);
+const UNDO_DELIVERY_STATUSES = new Set(['تم التسليم', 'تم التوصيل', 'delivered']);
+function isOperationalStatus(status) {
+    return SAFE_OPERATIONAL_ORDER_STATUSES.has(String(status || '').trim());
+}
 function canAssign(o) {
     if (!o) return false;
-    const s = String(o.status || '').trim();
-    const isClosed = ['تم التسليم', 'ملغي', 'مرتجع كلي', 'فشل التسليم', 'فشل'].includes(s);
-    return userCan('delivery.drivers.manage') && !isClosed;
+    return userCan('delivery.drivers.manage') && isOperationalStatus(o.status);
 }
 function canEdit(o) {
     if (!o) return false;
-    const s = String(o.status || '').trim();
-    const isClosed = ['تم التسليم', 'ملغي', 'مرتجع كلي'].includes(s);
-    return userCan('online_orders.edit') && !isClosed;
+    return userCan('online_orders.edit') && isOperationalStatus(o.status);
+}
+function canCancelOrder(o) {
+    if (!o) return false;
+    return userCan('online_orders.cancel') && isOperationalStatus(o.status);
 }
 let _customConfirmResolver = null;
 function showConfirmModal(message, opts = {}) {
@@ -1004,7 +1011,7 @@ function renderOrders(){
             return;
         }
         list.innerHTML=orders.map(o=>{
-            const canCancel=userCan('online_orders.cancel')&&!['ملغي','تم التسليم','مرتجع كلي','مرتجع جزئي','فشل التسليم','فشل'].includes(String(o?.status||'').trim());
+            const canCancel=canCancelOrder(o);
             let orderImgs = [];
             try { orderImgs = typeof o?.order_images === 'string' ? JSON.parse(o?.order_images) : (o?.order_images || []); } catch(e){}
             let imagesHtml = '';
@@ -1043,7 +1050,53 @@ function renderPagination(){
     pag.innerHTML = totalPages>1 ? `<button ${currentPage<=1?'disabled':''} onclick="loadOrders(${currentPage-1})">السابق</button><span class="muted">${currentPage} / ${totalPages}</span><button ${currentPage>=totalPages?'disabled':''} onclick="loadOrders(${currentPage+1})">التالي</button>` : '';
 }
 async function openDetail(id){const data=await api('/online-orders/'+id);if(!data)return;detailOrder=data.order||data;renderDetail();$('detailBackdrop').classList.add('open');}
-function renderDetail(){const o=detailOrder;const items=o.items||[];$('detailTitle').textContent='تفاصيل طلب #'+(o.id||'');let statusLogHtml='';if(o.status_log&&o.status_log.length){statusLogHtml=`<h3 class="subheading" style="margin-top:14px;"><i class="fas fa-history text-muted"></i> سجل الحالات</h3><div class="items">${o.status_log.map(log=>`<div class="item" style="padding:6px 9px;"><div class="item-line" style="font-size:.72rem;"><span>${esc(log.old_status||'جديد')} ← <strong>${esc(log.new_status)}</strong></span><span class="muted">${esc(date(log.change_date))}</span></div>${log.notes?`<small class="muted">ملاحظة: ${esc(log.notes)}</small>`:''}</div>`).join('')}</div>`;}$('detailContent').innerHTML=`<div class="detail-list"><div class="detail"><label>العميل</label><strong>${esc(o.customer_name||'غير محدد')}</strong></div><div class="detail"><label>الهاتف</label><strong dir="ltr">${esc(o.customer_phone||'-')}</strong></div><div class="detail full"><label>العنوان</label><strong>${esc(o.customer_address||'-')}</strong></div><div class="detail"><label>المحافظة</label><strong>${esc(o.governorate||'-')}</strong></div><div class="detail"><label>نوع التوصيل</label><strong>${esc(o.delivery_type||'-')}</strong></div><div class="detail"><label>المندوب</label><strong>${esc(o.driver_name||'غير مسند')}</strong></div><div class="detail"><label>طريقة الدفع</label><strong>${esc(o.payment_method||'-')}</strong></div><div class="detail"><label>رسوم التوصيل</label><strong>${num(o.delivery_fee)} ريال — ${esc(o.delivery_fee_payment||'-')}</strong></div><div class="detail"><label>الإجمالي</label><strong>${num(o.total_amount)} ريال</strong></div><div class="detail"><label>المحصل</label><strong>${num(o.actual_collected)} ريال</strong></div><div class="detail full"><label>ملاحظات الطلب</label><strong>${esc(o.notes||'لا توجد')}</strong></div></div>${renderDetailImagesHtml(o)}<h3 class="subheading">المنتجات (${items.length})</h3><div class="items">${items.length?items.map(i=>{const d=Number(i.discount||i.discount_amount||0);return `<div class="item"><div class="item-line"><span>${esc((i.variant_label&&!String(i.product_name||'').includes(String(i.variant_label)))?`${i.product_name||'منتج'} — ${i.variant_label}`:(i.product_name||'منتج'))}</span><span>${num(i.line_total??i.total_price??((Number(i.unit_price||0)-d)*Number(i.quantity||0)))} ريال</span></div><small>الكمية: ${esc(i.quantity||0)} · السعر: ${num(i.unit_price)} ريال${d>0?` · <span class="discount">خصم الوحدة: ${num(d)} ريال</span>`:''}</small>${i.note||i.notes?`<small>ملاحظة: ${esc(i.note||i.notes)}</small>`:''}</div>`}).join(''):'<div class="empty">لا توجد بنود</div>'}</div>${statusLogHtml}${userCan('delivery.orders.manage')?`<div class="status-editor"><label>تحديث حالة الطلب</label><select class="select" id="detailStatus"><option>جديد</option><option>قيد التجهيز</option><option>مُسند لمندوب</option><option>خرج للتوصيل</option><option>تم التسليم</option><option>فشل التسليم</option><option>ملغي</option><option>مرتجع جزئي</option><option>مرتجع كلي</option></select><label>ملاحظة التغيير</label><input class="input" id="detailStatusNote" placeholder="اختياري"></div>`:''}`;if($('detailStatus'))$('detailStatus').value=o.status||'جديد';const actions=[];if(canEdit(o))actions.push(`<button class="btn btn-amber" onclick="editOrder()">تعديل الطلب</button>`);if(canAssign(o))actions.push(`<button class="btn btn-soft" onclick="closeDetail();openAssign(${Number(o.id)})">إسناد مندوب</button>`);const allowedReturnStatuses=['تم التسليم','مرتجع جزئي'];if(allowedReturnStatuses.includes(String(o.status||'').trim()))actions.push(`<button class="btn btn-warning" onclick="closeDetail();openCreateReturnMobile(${Number(o.id)})"><i class="fas fa-undo-alt"></i> طلب إرجاع</button>`);actions.push(`<button class="btn btn-gray" onclick="printOrder()">طباعة الفاتورة</button>`);if(userCan('delivery.orders.manage'))actions.push(`<button class="btn btn-primary wide" onclick="updateStatus()">حفظ الحالة والملاحظة</button>`);if(userCan('online_orders.cancel')&&!['ملغي','تم التسليم','مرتجع كلي','مرتجع جزئي','فشل التسليم','فشل'].includes(String(o.status||'').trim()))actions.push(`<button class="btn btn-red wide" onclick="cancelOrder(${Number(o.id)})">إلغاء الطلب</button>`);actions.push('<button class="btn btn-gray wide" onclick="closeDetail()">إغلاق</button>');$('detailActions').innerHTML=actions.join('');}
+function renderDetail(){
+    const o=detailOrder;
+    const items=o.items||[];
+    const curStatus=String(o.status||'جديد').trim();
+    const operational=isOperationalStatus(curStatus);
+    const isAdminUser=currentUser?.role==='admin';
+    const canReopen=isAdminUser&&REOPENABLE_ORDER_STATUSES.has(curStatus);
+    const canUndoDelivery=isAdminUser&&UNDO_DELIVERY_STATUSES.has(curStatus);
+    $('detailTitle').textContent='تفاصيل طلب #'+(o.id||'');
+    let statusLogHtml='';
+    if(o.status_log&&o.status_log.length){
+        statusLogHtml=`<h3 class="subheading" style="margin-top:14px;"><i class="fas fa-history text-muted"></i> سجل الحالات</h3><div class="items">${o.status_log.map(log=>`<div class="item" style="padding:6px 9px;"><div class="item-line" style="font-size:.72rem;"><span>${esc(log.old_status||'جديد')} ← <strong>${esc(log.new_status)}</strong></span><span class="muted">${esc(date(log.change_date))}</span></div>${log.notes?`<small class="muted">ملاحظة: ${esc(log.notes)}</small>`:''}</div>`).join('')}</div>`;
+    }
+    let statusControlHtml='';
+    if(operational && userCan('delivery.orders.manage')){
+        const manualOptions=ALLOWED_MANUAL_TARGET_STATUSES.map(st=>`<option value="${esc(st)}">${esc(st)}</option>`).join('');
+        statusControlHtml=`<div class="status-editor">
+            <label>تحديث حالة الطلب (حالات تشغيلية فقط)</label>
+            <select class="select" id="detailStatus">${manualOptions}</select>
+            <label>ملاحظة التغيير</label>
+            <input class="input" id="detailStatusNote" placeholder="اختياري">
+            <small class="muted" style="display:block;line-height:1.5;">الحالات المالية والمخزنية (تم التسليم، فشل التسليم، ملغي، مرتجع) تُنفّذ عبر الإجراءات الرسمية فقط لضمان تطابق المخزون والقيود.</small>
+        </div>`;
+    } else if(!operational){
+        statusControlHtml=`<div class="status-editor" style="background:#fff7ed;border-color:#fed7aa;">
+            <div style="font-size:.76rem;font-weight:800;color:#9a3412;margin-bottom:4px;"><i class="fas fa-lock"></i> الحالة الحالية «${esc(curStatus)}» مقفلة</div>
+            <small style="display:block;font-size:.7rem;color:#7c2d12;line-height:1.6;">لا يجوز تغيير هذه الحالة يدوياً حفاظاً على تطابق المخزون والمحافظ والقيود المحاسبية.${(canReopen||canUndoDelivery)?' يمكنك استخدام إجراء التراجع الرسمي أدناه.':''}</small>
+            ${(canReopen||canUndoDelivery)?`<div style="margin-top:8px;"><label for="officialReverseReason" style="color:#7c2d12;font-weight:700;">سبب التراجع الرسمي (اختياري)</label><input class="input" id="officialReverseReason" placeholder="مثال: تم التحديد بالخطأ / إعادة محاولة التوصيل" style="margin-bottom:0;"></div>`:''}
+        </div>`;
+    }
+    $('detailContent').innerHTML=`<div class="detail-list"><div class="detail"><label>العميل</label><strong>${esc(o.customer_name||'غير محدد')}</strong></div><div class="detail"><label>الهاتف</label><strong dir="ltr">${esc(o.customer_phone||'-')}</strong></div><div class="detail full"><label>العنوان</label><strong>${esc(o.customer_address||'-')}</strong></div><div class="detail"><label>المحافظة</label><strong>${esc(o.governorate||'-')}</strong></div><div class="detail"><label>نوع التوصيل</label><strong>${esc(o.delivery_type||'-')}</strong></div><div class="detail"><label>المندوب</label><strong>${esc(o.driver_name||'غير مسند')}</strong></div><div class="detail"><label>طريقة الدفع</label><strong>${esc(o.payment_method||'-')}</strong></div><div class="detail"><label>رسوم التوصيل</label><strong>${num(o.delivery_fee)} ريال — ${esc(o.delivery_fee_payment||'-')}</strong></div><div class="detail"><label>الإجمالي</label><strong>${num(o.total_amount)} ريال</strong></div><div class="detail"><label>المحصل</label><strong>${num(o.actual_collected)} ريال</strong></div><div class="detail full"><label>ملاحظات الطلب</label><strong>${esc(o.notes||'لا توجد')}</strong></div></div>${renderDetailImagesHtml(o)}<h3 class="subheading">المنتجات (${items.length})</h3><div class="items">${items.length?items.map(i=>{const d=Number(i.discount||i.discount_amount||0);return `<div class="item"><div class="item-line"><span>${esc((i.variant_label&&!String(i.product_name||'').includes(String(i.variant_label)))?`${i.product_name||'منتج'} — ${i.variant_label}`:(i.product_name||'منتج'))}</span><span>${num(i.line_total??i.total_price??((Number(i.unit_price||0)-d)*Number(i.quantity||0)))} ريال</span></div><small>الكمية: ${esc(i.quantity||0)} · السعر: ${num(i.unit_price)} ريال${d>0?` · <span class="discount">خصم الوحدة: ${num(d)} ريال</span>`:''}</small>${i.note||i.notes?`<small>ملاحظة: ${esc(i.note||i.notes)}</small>`:''}</div>`}).join(''):'<div class="empty">لا توجد بنود</div>'}</div>${statusLogHtml}${statusControlHtml}`;
+    if($('detailStatus')){
+        $('detailStatus').value=ALLOWED_MANUAL_TARGET_STATUSES.includes(curStatus)?curStatus:'جديد';
+    }
+    const actions=[];
+    if(canEdit(o))actions.push(`<button class="btn btn-amber" onclick="editOrder()">تعديل الطلب</button>`);
+    if(canAssign(o))actions.push(`<button class="btn btn-soft" onclick="closeDetail();openAssign(${Number(o.id)})">إسناد مندوب</button>`);
+    const allowedReturnStatuses=['تم التسليم','مرتجع جزئي'];
+    if(allowedReturnStatuses.includes(curStatus))actions.push(`<button class="btn btn-warning" onclick="closeDetail();openCreateReturnMobile(${Number(o.id)})"><i class="fas fa-undo-alt"></i> طلب إرجاع</button>`);
+    actions.push(`<button class="btn btn-gray" onclick="printOrder()">طباعة الفاتورة</button>`);
+    if(operational && userCan('delivery.orders.manage'))actions.push(`<button class="btn btn-primary wide" onclick="updateStatus()">حفظ الحالة والملاحظة</button>`);
+    if(canReopen)actions.push(`<button class="btn btn-green wide" id="btn-reopen-order-mobile" onclick="reopenOrderMobile(${Number(o.id)})"><i class="fas fa-redo-alt"></i> إعادة تفعيل الطلب (تراجع رسمي)</button>`);
+    if(canUndoDelivery)actions.push(`<button class="btn btn-amber wide" id="btn-undo-delivery-mobile" onclick="undoDeliveryMobile(${Number(o.id)})"><i class="fas fa-undo"></i> التراجع عن التسليم (تراجع رسمي)</button>`);
+    if(canCancelOrder(o))actions.push(`<button class="btn btn-red wide" onclick="cancelOrder(${Number(o.id)})">إلغاء الطلب</button>`);
+    actions.push('<button class="btn btn-gray wide" onclick="closeDetail()">إغلاق</button>');
+    $('detailActions').innerHTML=actions.join('');
+}
 function closeDetail(){$('detailBackdrop').classList.remove('open');}
 function backdropClose(e){if(e.target===e.currentTarget)e.currentTarget.classList.remove('open');}
 function goToCreateOrder(){location.href='add_order_ph.html';}
@@ -1051,7 +1104,67 @@ function editOrder(){if(!detailOrder)return;location.href='add_order_ph.html?ord
 async function openAssign(id){assignOrderId=id;$('assignHint').textContent='طلب #'+id+' — اختر المندوب المسؤول عن التوصيل.';if(!drivers.length)await loadDrivers();$('assignBackdrop').classList.add('open');}
 function closeAssign(){$('assignBackdrop').classList.remove('open');}
 async function confirmAssign(){const id=$('driverSelect').value;if(!id)return showNotice('اختر مندوبًا أولاً','warning');const data=await api('/online-orders/assign-driver',{method:'POST',loadingTitle:'جاري إسناد الطلب...',body:JSON.stringify({order_id:assignOrderId,driver_id:Number(id)})});if(data){showNotice('تم إسناد الطلب بنجاح','success');closeAssign();await loadOrders(currentPage, { silent: true });if(detailOrder?.id===assignOrderId){const fresh=await api('/online-orders/'+assignOrderId, { silent: true });if(fresh){detailOrder=fresh.order||fresh;renderDetail();$('detailBackdrop').classList.add('open');}}}}
-async function updateStatus(){if(!detailOrder||!$('detailStatus'))return;const status=$('detailStatus').value,note=$('detailStatusNote').value.trim();if(status===detailOrder.status&&!note)return showNotice('اختر حالة جديدة أو أضف ملاحظة','warning');const data=await api('/online-orders/update-status',{method:'POST',loadingTitle:'جاري تحديث الحالة...',body:JSON.stringify({order_id:detailOrder.id,new_status:status,notes:note})});if(data){showNotice('تم تحديث الحالة وتسجيل العملية','success');await loadOrders(currentPage, { silent: true });const fresh=await api('/online-orders/'+detailOrder.id, { silent: true });if(fresh){detailOrder=fresh.order||fresh;renderDetail();}}}
+async function updateStatus(){
+    if(isUpdatingOrderStatus||!detailOrder||!$('detailStatus'))return;
+    const status=String($('detailStatus').value||'').trim(),note=$('detailStatusNote').value.trim();
+    if(!isOperationalStatus(detailOrder.status))return showNotice('الحالة الحالية مقفلة ولا يجوز تعديلها يدوياً','error');
+    if(!ALLOWED_MANUAL_TARGET_STATUSES.includes(status))return showNotice('لا يجوز التحويل اليدوي لهذه الحالة؛ استخدم الإجراء الرسمي المناسب','error');
+    if(status===detailOrder.status&&!note)return showNotice('اختر حالة جديدة أو أضف ملاحظة','warning');
+    try{
+        isUpdatingOrderStatus=true;
+        const data=await api('/online-orders/update-status',{method:'POST',loadingTitle:'جاري تحديث الحالة...',body:JSON.stringify({order_id:detailOrder.id,new_status:status,notes:note})});
+        if(data){
+            showNotice('تم تحديث الحالة وتسجيل العملية','success');
+            await loadOrders(currentPage, { silent: true });
+            const fresh=await api('/online-orders/'+detailOrder.id, { silent: true });
+            if(fresh){detailOrder=fresh.order||fresh;renderDetail();}
+        }
+    }finally{
+        isUpdatingOrderStatus=false;
+    }
+}
+async function reopenOrderMobile(id){
+    if(currentUser?.role!=='admin')return showNotice('تتطلب صلاحية مدير للتراجع وإعادة تفعيل الطلب','error');
+    const reason=$('officialReverseReason')?.value.trim()||'';
+    const ok=await showConfirmModal(
+        `سيتم التراجع الرسمي عن حالة الطلب #${id} وإعادة خصم المخزون والمقاسات وتفعيل الفاتورة وعكس قيود الإلغاء/الفشل.
+هل تريد المتابعة؟`,
+        {title:'إعادة تفعيل الطلب (تراجع رسمي)',type:'warning',okText:'تأكيد إعادة التفعيل',cancelText:'تراجع',icon:'fa-redo-alt'}
+    );
+    if(!ok)return;
+    const data=await api('/online-orders/reopen',{
+        method:'POST',
+        loadingTitle:'جاري إعادة تفعيل الطلب...',
+        body:JSON.stringify({order_id:Number(id),reason})
+    });
+    if(data&&data.success){
+        showNotice(data.message||'تمت إعادة تفعيل الطلب بنجاح','success');
+        await loadOrders(currentPage,{silent:true});
+        const fresh=await api('/online-orders/'+id,{silent:true});
+        if(fresh){detailOrder=fresh.order||fresh;renderDetail();}
+    }
+}
+async function undoDeliveryMobile(id){
+    if(currentUser?.role!=='admin')return showNotice('تتطلب صلاحية مدير للتراجع عن التسليم','error');
+    const reason=$('officialReverseReason')?.value.trim()||'';
+    const ok=await showConfirmModal(
+        `سيتم التراجع الرسمي عن تسليم الطلب #${id} وعكس عهدة المندوب وقيود التسليم وإعادة الطلب لقيد التوصيل (مع بقاء المخزون محجوزاً للطلب).
+هل تريد المتابعة؟`,
+        {title:'التراجع عن التسليم (تراجع رسمي)',type:'warning',okText:'تأكيد التراجع',cancelText:'إلغاء',icon:'fa-undo'}
+    );
+    if(!ok)return;
+    const data=await api('/online-orders/undo-delivery',{
+        method:'POST',
+        loadingTitle:'جاري التراجع عن التسليم...',
+        body:JSON.stringify({order_id:Number(id),reason})
+    });
+    if(data&&data.success){
+        showNotice(data.message||'تم التراجع عن التسليم بنجاح','success');
+        await loadOrders(currentPage,{silent:true});
+        const fresh=await api('/online-orders/'+id,{silent:true});
+        if(fresh){detailOrder=fresh.order||fresh;renderDetail();}
+    }
+}
 async function cancelOrder(id){
     if (isCancellingOrder) return;
     if(!await showConfirmModal('هل أنت متأكد من إلغاء الطلب #'+id+'؟',{title:'إلغاء الطلب',type:'danger',okText:'إلغاء الطلب',cancelText:'تراجع'}))return;
@@ -1583,7 +1696,8 @@ function renderStatementUI(data, id, name, from, to){
         const typeLabel =
             txType==='settlement'?'تسوية':
             txType==='collection'?'تحصيل من عميل':
-            txType==='delivery_fee'?'رسوم توصيل':(t.type||'حركة');
+            txType==='delivery_fee'?'رسوم توصيل':
+            txType==='undo_delivery'?'تراجع عن تسليم':(t.type||'حركة');
 
         return {
             date:date(t.created_at),
