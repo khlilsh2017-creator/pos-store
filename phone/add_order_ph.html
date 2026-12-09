@@ -618,6 +618,54 @@
         .top-search-bar .search-hint {
             display: none;
         }
+        .archived-filter-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            margin-top: 8px;
+            padding-top: 6px;
+            border-top: 1px dashed var(--border);
+        }
+        .archived-toggle-btn {
+            min-height: 30px !important;
+            padding: 4px 10px !important;
+            font-size: 0.76rem !important;
+            border-radius: 999px !important;
+            width: auto !important;
+            border: 1.5px solid var(--border) !important;
+            background: var(--bg) !important;
+            color: var(--text-secondary) !important;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+        }
+        .archived-toggle-btn.active {
+            background: #fef3c7 !important;
+            color: #92400e !important;
+            border-color: #f59e0b !important;
+        }
+        .dark-mode .archived-toggle-btn, [data-theme="dark"] .archived-toggle-btn {
+            background: #0f172a !important;
+            border-color: #334155 !important;
+            color: #cbd5e1 !important;
+        }
+        .dark-mode .archived-toggle-btn.active, [data-theme="dark"] .archived-toggle-btn.active {
+            background: #451a03 !important;
+            color: #fcd34d !important;
+            border-color: #f59e0b !important;
+        }
+        .archived-status-hint {
+            font-size: 0.72rem;
+            color: var(--muted);
+            font-weight: 600;
+        }
+        .archived-status-hint.active {
+            color: #b45309;
+        }
+        .dark-mode .archived-status-hint.active, [data-theme="dark"] .archived-status-hint.active {
+            color: #fbbf24;
+        }
 
         /* --- DROPDOWN SEARCH RESULTS --- */
         .search-dropdown {
@@ -2088,6 +2136,12 @@
                 <i class="fas fa-plus"></i> <span style="font-size:0.78rem;">صنف</span>
             </button>
         </div>
+        <div class="archived-filter-row">
+            <button type="button" class="btn btn-xs btn-outline archived-toggle-btn" id="toggle-archived-btn" onclick="toggleArchivedProducts()" title="إظهار أو إخفاء المنتجات المؤرشفة / المجرودة">
+                <i class="fas fa-archive"></i> <span>إظهار المؤرشفة</span>
+            </button>
+            <span class="archived-status-hint" id="archived-status-hint">المؤرشفة مخفية</span>
+        </div>
         <span id="search-hint" style="display:none;"></span>
         <!-- القائمة المنسدلة لنتائج البحث -->
         <div class="search-dropdown" id="search-dropdown"></div>
@@ -2300,9 +2354,6 @@
                     <i class="fas fa-boxes"></i> المنتجات
                 </h4>
                 <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                    <button type="button" class="btn btn-sm btn-outline" id="toggle-archived-btn" onclick="toggleArchivedProducts()" style="width:auto;font-size:0.75rem;padding:4px 8px;">
-                        <i class="fas fa-archive"></i> إظهار المؤرشفة
-                    </button>
                     <button class="btn btn-sm btn-outline toggle-btn" id="toggle-products-btn" onclick="toggleProductsVisibility()">
                         <i class="fas fa-chevron-up"></i> إخفاء
                     </button>
@@ -2689,6 +2740,12 @@
                         <label class="toggle-switch-label">
                             <input type="checkbox" id="setting-confirm-remove" onchange="onConfirmRemoveToggle(this.checked)" />
                             <span>تأكيد الحذف عند إزالة صنف من السلة</span>
+                        </label>
+                    </div>
+                    <div class="settings-row">
+                        <label class="toggle-switch-label">
+                            <input type="checkbox" id="setting-show-archived" onchange="setShowArchivedProducts(this.checked)" />
+                            <span>📦 إظهار المنتجات المؤرشفة / المجرودة في البحث</span>
                         </label>
                     </div>
                     <div style="margin-top:10px; text-align:center;">
@@ -3327,6 +3384,8 @@
             if (draftCheckbox) draftCheckbox.checked = safeGetString('auto_draft_enabled', 'true') !== 'false';
             const confirmCheckbox = document.getElementById('setting-confirm-remove');
             if (confirmCheckbox) confirmCheckbox.checked = safeGetString('confirm_remove_item', 'false') === 'true';
+            const archivedCheckbox = document.getElementById('setting-show-archived');
+            if (archivedCheckbox) archivedCheckbox.checked = !!showArchivedProducts;
             openModal('settings-modal');
         }
 
@@ -3915,31 +3974,39 @@
         let showArchivedProducts = false;
 
         function isArchivedProduct(p) {
-            return Number(p?.is_archived) === 1 || p?.is_archived === true;
+            return Number(p?.is_archived) === 1 || p?.is_archived === true || p?.is_archived === 'true';
         }
 
         function updateArchivedToggleButton() {
             const btn = document.getElementById('toggle-archived-btn');
-            if (!btn) return;
-            if (showArchivedProducts) {
-                btn.innerHTML = '<i class="fas fa-archive"></i> إخفاء المؤرشفة';
-                btn.style.background = '#fef3c7';
-                btn.style.color = '#92400e';
-                btn.style.borderColor = '#f59e0b';
-            } else {
-                btn.innerHTML = '<i class="fas fa-archive"></i> إظهار المؤرشفة';
-                btn.style.background = '';
-                btn.style.color = '';
-                btn.style.borderColor = '';
+            const hint = document.getElementById('archived-status-hint');
+            const settingsCheckbox = document.getElementById('setting-show-archived');
+            if (btn) {
+                btn.classList.toggle('active', showArchivedProducts);
+                btn.innerHTML = showArchivedProducts
+                    ? '<i class="fas fa-archive"></i> <span>إخفاء المؤرشفة</span>'
+                    : '<i class="fas fa-archive"></i> <span>إظهار المؤرشفة</span>';
+            }
+            if (hint) {
+                hint.classList.toggle('active', showArchivedProducts);
+                hint.textContent = showArchivedProducts ? '📦 المؤرشفة ظاهرة في البحث' : 'المؤرشفة مخفية';
+            }
+            if (settingsCheckbox) {
+                settingsCheckbox.checked = !!showArchivedProducts;
             }
         }
 
-        function toggleArchivedProducts() {
-            showArchivedProducts = !showArchivedProducts;
-            try { localStorage.setItem('show_archived_products', showArchivedProducts ? 'true' : 'false'); } catch (_) {}
+        function setShowArchivedProducts(enabled) {
+            showArchivedProducts = Boolean(enabled);
+            safeSetString('show_archived_products', showArchivedProducts ? 'true' : 'false');
             updateArchivedToggleButton();
-            fetchProducts(currentSearch, selectedCategoryId);
+            const liveSearch = (document.getElementById('top-search-input')?.value || currentSearch || '').trim();
+            fetchProducts(liveSearch, selectedCategoryId);
             showToast(showArchivedProducts ? '📦 تم إظهار المنتجات المؤرشفة / المجرودة' : '🙈 تم إخفاء المنتجات المؤرشفة', 'info');
+        }
+
+        function toggleArchivedProducts() {
+            setShowArchivedProducts(!showArchivedProducts);
         }
 
         function loadProductsVisibility() {
@@ -4018,7 +4085,7 @@
                 }
 
                 try {
-                    let url = `${API}/products?limit=3000`;
+                    let url = `${API}/products?limit=3000&include_archived=1`;
                     if (selectedCategoryId) url += `&category_id=${selectedCategoryId}`;
                     if (currentSort) url += `&sort=${encodeURIComponent(currentSort)}`;
                     url += `&_t=${new Date().getTime()}`;
