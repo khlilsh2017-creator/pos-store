@@ -618,54 +618,6 @@
         .top-search-bar .search-hint {
             display: none;
         }
-        .archived-filter-row {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 8px;
-            margin-top: 8px;
-            padding-top: 6px;
-            border-top: 1px dashed var(--border);
-        }
-        .archived-toggle-btn {
-            min-height: 30px !important;
-            padding: 4px 10px !important;
-            font-size: 0.76rem !important;
-            border-radius: 999px !important;
-            width: auto !important;
-            border: 1.5px solid var(--border) !important;
-            background: var(--bg) !important;
-            color: var(--text-secondary) !important;
-            display: inline-flex;
-            align-items: center;
-            gap: 5px;
-        }
-        .archived-toggle-btn.active {
-            background: #fef3c7 !important;
-            color: #92400e !important;
-            border-color: #f59e0b !important;
-        }
-        .dark-mode .archived-toggle-btn, [data-theme="dark"] .archived-toggle-btn {
-            background: #0f172a !important;
-            border-color: #334155 !important;
-            color: #cbd5e1 !important;
-        }
-        .dark-mode .archived-toggle-btn.active, [data-theme="dark"] .archived-toggle-btn.active {
-            background: #451a03 !important;
-            color: #fcd34d !important;
-            border-color: #f59e0b !important;
-        }
-        .archived-status-hint {
-            font-size: 0.72rem;
-            color: var(--muted);
-            font-weight: 600;
-        }
-        .archived-status-hint.active {
-            color: #b45309;
-        }
-        .dark-mode .archived-status-hint.active, [data-theme="dark"] .archived-status-hint.active {
-            color: #fbbf24;
-        }
 
         /* --- DROPDOWN SEARCH RESULTS --- */
         .search-dropdown {
@@ -2136,12 +2088,6 @@
                 <i class="fas fa-plus"></i> <span style="font-size:0.78rem;">صنف</span>
             </button>
         </div>
-        <div class="archived-filter-row">
-            <button type="button" class="btn btn-xs btn-outline archived-toggle-btn" id="toggle-archived-btn" onclick="toggleArchivedProducts()" title="إظهار أو إخفاء المنتجات المؤرشفة / المجرودة">
-                <i class="fas fa-archive"></i> <span>إظهار المؤرشفة</span>
-            </button>
-            <span class="archived-status-hint" id="archived-status-hint">المؤرشفة مخفية</span>
-        </div>
         <span id="search-hint" style="display:none;"></span>
         <!-- القائمة المنسدلة لنتائج البحث -->
         <div class="search-dropdown" id="search-dropdown"></div>
@@ -2745,7 +2691,13 @@
                     <div class="settings-row">
                         <label class="toggle-switch-label">
                             <input type="checkbox" id="setting-show-archived" onchange="setShowArchivedProducts(this.checked)" />
-                            <span>📦 إظهار المنتجات المؤرشفة / المجرودة في البحث</span>
+                            <span>📦 إظهار المنتجات المؤرشفة في البحث</span>
+                        </label>
+                    </div>
+                    <div class="settings-row">
+                        <label class="toggle-switch-label">
+                            <input type="checkbox" id="setting-show-inventoried" onchange="setShowInventoriedProducts(this.checked)" />
+                            <span>📋 إظهار المنتجات المجرودة في البحث</span>
                         </label>
                     </div>
                     <div style="margin-top:10px; text-align:center;">
@@ -3386,6 +3338,8 @@
             if (confirmCheckbox) confirmCheckbox.checked = safeGetString('confirm_remove_item', 'false') === 'true';
             const archivedCheckbox = document.getElementById('setting-show-archived');
             if (archivedCheckbox) archivedCheckbox.checked = !!showArchivedProducts;
+            const inventoriedCheckbox = document.getElementById('setting-show-inventoried');
+            if (inventoriedCheckbox) inventoriedCheckbox.checked = !!showInventoriedProducts;
             openModal('settings-modal');
         }
 
@@ -3972,27 +3926,46 @@
         }
 
         let showArchivedProducts = false;
+        let showInventoriedProducts = false;
 
         function isArchivedProduct(p) {
             return Number(p?.is_archived) === 1 || p?.is_archived === true || p?.is_archived === 'true';
         }
 
+        function isInventoriedProduct(p) {
+            if (!p) return false;
+            const boolFields = [
+                p.is_inventoried,
+                p.is_audited,
+                p.is_counted,
+                p.is_stock_checked,
+                p.is_inventory_checked,
+                p.is_majrood,
+                p.inventoried,
+                p.audited
+            ];
+            if (boolFields.some(v => Number(v) === 1 || v === true || v === 'true')) return true;
+            const status = String(p.inventory_status || p.audit_status || '').trim().toLowerCase();
+            return ['inventoried', 'audited', 'counted', 'checked', 'مجرود', 'تم الجرد'].includes(status);
+        }
+
+        function shouldShowProduct(p) {
+            if (isArchivedProduct(p) && !showArchivedProducts) return false;
+            if (isInventoriedProduct(p) && !showInventoriedProducts) return false;
+            return true;
+        }
+
         function updateArchivedToggleButton() {
-            const btn = document.getElementById('toggle-archived-btn');
-            const hint = document.getElementById('archived-status-hint');
             const settingsCheckbox = document.getElementById('setting-show-archived');
-            if (btn) {
-                btn.classList.toggle('active', showArchivedProducts);
-                btn.innerHTML = showArchivedProducts
-                    ? '<i class="fas fa-archive"></i> <span>إخفاء المؤرشفة</span>'
-                    : '<i class="fas fa-archive"></i> <span>إظهار المؤرشفة</span>';
-            }
-            if (hint) {
-                hint.classList.toggle('active', showArchivedProducts);
-                hint.textContent = showArchivedProducts ? '📦 المؤرشفة ظاهرة في البحث' : 'المؤرشفة مخفية';
-            }
             if (settingsCheckbox) {
                 settingsCheckbox.checked = !!showArchivedProducts;
+            }
+        }
+
+        function updateInventoriedToggleButton() {
+            const settingsCheckbox = document.getElementById('setting-show-inventoried');
+            if (settingsCheckbox) {
+                settingsCheckbox.checked = !!showInventoriedProducts;
             }
         }
 
@@ -4002,17 +3975,32 @@
             updateArchivedToggleButton();
             const liveSearch = (document.getElementById('top-search-input')?.value || currentSearch || '').trim();
             fetchProducts(liveSearch, selectedCategoryId);
-            showToast(showArchivedProducts ? '📦 تم إظهار المنتجات المؤرشفة / المجرودة' : '🙈 تم إخفاء المنتجات المؤرشفة', 'info');
+            showToast(showArchivedProducts ? '📦 تم إظهار المنتجات المؤرشفة في البحث' : '🙈 تم إخفاء المنتجات المؤرشفة', 'info');
         }
 
         function toggleArchivedProducts() {
             setShowArchivedProducts(!showArchivedProducts);
         }
 
+        function setShowInventoriedProducts(enabled) {
+            showInventoriedProducts = Boolean(enabled);
+            safeSetString('show_inventoried_products', showInventoriedProducts ? 'true' : 'false');
+            updateInventoriedToggleButton();
+            const liveSearch = (document.getElementById('top-search-input')?.value || currentSearch || '').trim();
+            fetchProducts(liveSearch, selectedCategoryId);
+            showToast(showInventoriedProducts ? '📋 تم إظهار المنتجات المجرودة في البحث' : '🙈 تم إخفاء المنتجات المجرودة', 'info');
+        }
+
+        function toggleInventoriedProducts() {
+            setShowInventoriedProducts(!showInventoriedProducts);
+        }
+
         function loadProductsVisibility() {
             try {
                 showArchivedProducts = safeGetString('show_archived_products', 'false') === 'true';
+                showInventoriedProducts = safeGetString('show_inventoried_products', 'false') === 'true';
                 updateArchivedToggleButton();
+                updateInventoriedToggleButton();
                 const saved = safeGetString('products_visible', '');
                 if (saved === 'false') {
                     productsVisible = false;
@@ -4067,8 +4055,7 @@
                 
                 if (!forceServer && localProducts.length > 0) {
                     productsCache = localProducts;
-                    let filtered = localProducts;
-                    if (!showArchivedProducts) filtered = filtered.filter(p => !isArchivedProduct(p));
+                    let filtered = localProducts.filter(p => shouldShowProduct(p));
                     if (selectedCategoryId) filtered = filtered.filter(p => p.category_id == selectedCategoryId);
                     renderProductsGrid(filtered);
                     if (countLabel) countLabel.textContent = `عدد المنتجات: ${formatPosQuantity(filtered.length)}`;
@@ -4101,14 +4088,13 @@
                         await saveProductsToLocal(productsCache); 
                     }
                     
-                    let visibleProducts = productsCache;
-                    if (!showArchivedProducts) visibleProducts = visibleProducts.filter(p => !isArchivedProduct(p));
+                    let visibleProducts = productsCache.filter(p => shouldShowProduct(p));
                     renderProductsGrid(visibleProducts);
                     if (countLabel) countLabel.textContent = `عدد المنتجات: ${formatPosQuantity(visibleProducts.length)}`;
                 } catch (err) {
                     if (fetchId !== currentFetchId) return;
                     productsCache = localProducts;
-                    const visibleFallback = showArchivedProducts ? localProducts : localProducts.filter(p => !isArchivedProduct(p));
+                    const visibleFallback = localProducts.filter(p => shouldShowProduct(p));
                     renderProductsGrid(visibleFallback);
                 }
                 setProgress(100); setTimeout(() => setProgress(0), 500);
@@ -4124,7 +4110,7 @@
                 const normSearch = normalizeArabic(currentSearch);
                 const rawSearch = currentSearch.toLowerCase();
                 let filtered = localProducts.filter(p => {
-                    if (!showArchivedProducts && isArchivedProduct(p)) return false;
+                    if (!shouldShowProduct(p)) return false;
                     const normName = normalizeArabic(p.name || '');
                     const barcode = (p.barcode || '').toLowerCase();
                     const sku = (p.sku || '').toLowerCase();
@@ -4153,14 +4139,19 @@
             dropdown.innerHTML = sorted.map(p => {
                 const isBundle = Number(p.is_bundle) === 1;
                 const isArch = isArchivedProduct(p);
+                const isInv = isInventoriedProduct(p);
                 const stock = isBundle ? Number(p.available_bundle_qty ?? p.stock_quantity ?? 0) : (p.stock_quantity || 0);
                 let stockLabel = `${formatPosQuantity(stock)}`;
                 if (stock === 0) stockLabel = 'نفد';
                 else if (stock < 5) stockLabel = `${formatPosQuantity(stock)} ⚠️`;
-                const archBadge = isArch ? ' <small style="background:#fef3c7;color:#92400e;border:1px solid #f59e0b;padding:1px 6px;border-radius:999px;font-weight:700;font-size:0.65rem;">📦 مؤرشف / مجرود</small>' : '';
+                const archBadge = isArch ? ' <small style="background:#fef3c7;color:#92400e;border:1px solid #f59e0b;padding:1px 6px;border-radius:999px;font-weight:700;font-size:0.65rem;">📦 مؤرشف</small>' : '';
+                const invBadge = isInv ? ' <small style="background:#e0f2fe;color:#075985;border:1px solid #0ea5e9;padding:1px 6px;border-radius:999px;font-weight:700;font-size:0.65rem;">📋 مجرود</small>' : '';
+                const rowStyle = isArch
+                    ? 'background:rgba(245,158,11,0.08);border-right:3px solid #f59e0b;'
+                    : (isInv ? 'background:rgba(14,165,233,0.08);border-right:3px solid #0ea5e9;' : '');
                 return `
-                    <div class="dropdown-item" style="${isArch ? 'background:rgba(245,158,11,0.08);border-right:3px solid #f59e0b;' : ''}" onclick="quickAddToCart(${p.id})">
-                        <span class="name">${escapeHTML(p.name || 'بدون اسم')}${isBundle ? ' <small style="background:rgba(124,58,237,.14);color:#6d28d9;padding:1px 6px;border-radius:999px;font-weight:700;">عرض</small>' : ''}${archBadge}</span>
+                    <div class="dropdown-item" style="${rowStyle}" onclick="quickAddToCart(${p.id})">
+                        <span class="name">${escapeHTML(p.name || 'بدون اسم')}${isBundle ? ' <small style="background:rgba(124,58,237,.14);color:#6d28d9;padding:1px 6px;border-radius:999px;font-weight:700;">عرض</small>' : ''}${archBadge}${invBadge}</span>
                         <span class="price">${formatPosMoney((p.price || 0))} ريال</span>
                         <span class="stock-badge ${stock === 0 ? 'out-stock' : (stock < 5 ? 'low-stock' : 'in-stock')}">${stockLabel}</span>
                     </div>
@@ -4180,6 +4171,7 @@
             grid.innerHTML = sorted.map((p, index) => {
                 const isBundle = Number(p.is_bundle) === 1;
                 const isArch = isArchivedProduct(p);
+                const isInv = isInventoriedProduct(p);
                 const stock = isBundle ? Number(p.available_bundle_qty ?? p.stock_quantity ?? 0) : (p.stock_quantity || 0);
                 let stockClass = 'in-stock', stockLabel = `${formatPosQuantity(stock)}`;
                 if (stock === 0) { stockClass = 'out-stock'; stockLabel = 'نفد'; } 
@@ -4188,11 +4180,15 @@
                 const _currCode = getOrderCurrencyCode();
                 const price = ((p.price || 0) / _rate).toFixed(2);
                 const delay = index * 30;
-                const archBadge = isArch ? '<span style="display:inline-block;background:#fef3c7;color:#92400e;border:1px solid #f59e0b;padding:1px 6px;border-radius:999px;font-weight:700;font-size:0.65rem;margin-top:2px;">📦 مؤرشف / مجرود</span>' : '';
+                const archBadge = isArch ? '<span style="display:inline-block;background:#fef3c7;color:#92400e;border:1px solid #f59e0b;padding:1px 6px;border-radius:999px;font-weight:700;font-size:0.65rem;margin-top:2px;margin-left:3px;">📦 مؤرشف</span>' : '';
+                const invBadge = isInv ? '<span style="display:inline-block;background:#e0f2fe;color:#075985;border:1px solid #0ea5e9;padding:1px 6px;border-radius:999px;font-weight:700;font-size:0.65rem;margin-top:2px;">📋 مجرود</span>' : '';
+                const cardStyle = isArch
+                    ? 'border-color:#f59e0b;background:rgba(245,158,11,0.06);'
+                    : (isInv ? 'border-color:#0ea5e9;background:rgba(14,165,233,0.06);' : '');
                 return `
-                    <div class="product-card" style="animation-delay:${delay}ms;${isArch ? 'border-color:#f59e0b;background:rgba(245,158,11,0.06);' : ''}" onclick="quickAddToCart(${p.id})">
+                    <div class="product-card" style="animation-delay:${delay}ms;${cardStyle}" onclick="quickAddToCart(${p.id})">
                         <span class="prod-name">${escapeHTML(p.name || 'بدون اسم')}${isBundle ? ' <small style="background:rgba(124,58,237,.14);color:#6d28d9;padding:1px 6px;border-radius:999px;font-weight:700;">عرض</small>' : ''}</span>
-                        ${archBadge}
+                        ${archBadge}${invBadge}
                         <span class="prod-price">${formatPosMoney(price)} ${_currCode}</span>
                         <span class="stock-badge ${stockClass}">${stockLabel}</span>
                         <button class="btn-add" onclick="event.stopPropagation();openAddToCartModal(${p.id})"><i class="fas fa-plus"></i> إضافة</button>
