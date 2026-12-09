@@ -2187,8 +2187,8 @@
                 <span class="label">طريقة الدفع:</span>
                 <select id="payment-method" onchange="handlePaymentMethodChange()">
                     <option value="عند الاستلام">💰 عند الاستلام</option>
-                    <option value="مدفوع مسبقاً (محفظة)">💳 محفظة</option>
-                    <option value="مدفوع مسبقاً (مختلط)">🔄 مختلط</option>
+                    <option value="مدفوع مسبقاً (محفظة)">💳 مدفوع مسبقاً (محفظة)</option>
+                    <option value="مدفوع مسبقاً (مختلط)">🔄 مختلط (محفظة مسبق + باقي عند الاستلام)</option>
                 </select>
             </div>
 
@@ -2214,28 +2214,29 @@
                 </div>
             </div>
 
-            <!-- الدفع المختلط -->
+            <!-- الدفع المختلط (محفظة مسبق + باقي عند الاستلام عن طريق الموصل) -->
             <div id="mixed-payment" style="display:none;margin-top:6px;">
+                <div style="font-size:0.65rem;color:var(--primary);font-weight:700;margin-bottom:4px;">💳 أدخل المبلغ المدفوع مسبقاً بالمحفظة وسيُحسب الباقي تلقائياً عند الاستلام عن طريق الموصل</div>
                 <div style="display:flex;gap:4px;flex-wrap:wrap;">
                     <div style="flex:1;min-width:80px;">
-                        <label style="font-size:0.6rem;font-weight:600;">نقداً</label>
-                        <input type="number" id="cash-paid" class="input-field input-field-sm" step="0.01" value="0" oninput="updateTotalsFromPaidMixed()" />
-                        <select id="mixed-cash-currency" class="input-field input-field-sm" style="margin-top:2px;" onchange="updateTotals()"></select>
+                        <label style="font-size:0.6rem;font-weight:600;">💳 المحفظة (مسبق)</label>
+                        <select id="mixed-wallet" class="input-field input-field-sm" onchange="onMixedWalletChange(); updateTotalsFromPaidMixed('currency');"></select>
+                        <select id="mixed-wallet-currency" class="input-field input-field-sm" style="margin-top:2px;" onchange="updateTotalsFromPaidMixed('currency')"></select>
                     </div>
                     <div style="flex:1;min-width:80px;">
-                        <label style="font-size:0.6rem;font-weight:600;">محفظة</label>
-                        <select id="mixed-wallet" class="input-field input-field-sm" onchange="onMixedWalletChange()"></select>
-                        <select id="mixed-wallet-currency" class="input-field input-field-sm" style="margin-top:2px;" onchange="updateTotals()"></select>
+                        <label style="font-size:0.6rem;font-weight:600;">مبلغ المحفظة المسبق</label>
+                        <input type="number" id="wallet-paid" class="input-field input-field-sm" step="0.01" min="0" value="0" oninput="updateTotalsFromPaidMixed('wallet')" />
                     </div>
                     <div style="flex:1;min-width:80px;">
-                        <label style="font-size:0.6rem;font-weight:600;">المبلغ</label>
-                        <input type="number" id="wallet-paid" class="input-field input-field-sm" step="0.01" value="0" oninput="updateTotalsFromPaidMixed()" />
+                        <label style="font-size:0.6rem;font-weight:600;">🚚 الباقي عند الاستلام</label>
+                        <input type="number" id="cash-paid" class="input-field input-field-sm" step="0.01" min="0" value="0" oninput="updateTotalsFromPaidMixed('cash')" />
+                        <select id="mixed-cash-currency" class="input-field input-field-sm" style="margin-top:2px;" onchange="updateTotalsFromPaidMixed('currency')"></select>
                     </div>
                 </div>
                 <div id="mixed-wallet-balance" style="font-size:0.65rem;color:var(--muted);">رصيد: -</div>
                 <div class="mixed-due-row" id="mixed-due-row">
-                    <div class="due-item"><span class="label">نقداً</span><span class="value" id="mixed-cash-due">0.00</span></div>
-                    <div class="due-item"><span class="label">محفظة</span><span class="value" id="mixed-wallet-due">0.00</span></div>
+                    <div class="due-item"><span class="label">💳 مدفوع مسبقاً (محفظة)</span><span class="value" id="mixed-wallet-due">0.00</span></div>
+                    <div class="due-item"><span class="label">🚚 الباقي عند الموصل</span><span class="value" id="mixed-cash-due">0.00</span></div>
                 </div>
             </div>
 
@@ -4041,13 +4042,14 @@
             }
             const sorted = sortProducts(products);
             dropdown.innerHTML = sorted.map(p => {
-                const stock = p.stock_quantity || 0;
+                const isBundle = Number(p.is_bundle) === 1;
+                const stock = isBundle ? Number(p.available_bundle_qty ?? p.stock_quantity ?? 0) : (p.stock_quantity || 0);
                 let stockLabel = `${formatPosQuantity(stock)}`;
                 if (stock === 0) stockLabel = 'نفد';
                 else if (stock < 5) stockLabel = `${formatPosQuantity(stock)} ⚠️`;
                 return `
                     <div class="dropdown-item" onclick="quickAddToCart(${p.id})">
-                        <span class="name">${escapeHTML(p.name || 'بدون اسم')}</span>
+                        <span class="name">${escapeHTML(p.name || 'بدون اسم')}${isBundle ? ' <small style="background:rgba(124,58,237,.14);color:#6d28d9;padding:1px 6px;border-radius:999px;font-weight:700;">عرض</small>' : ''}</span>
                         <span class="price">${formatPosMoney((p.price || 0))} ريال</span>
                         <span class="stock-badge ${stock === 0 ? 'out-stock' : (stock < 5 ? 'low-stock' : 'in-stock')}">${stockLabel}</span>
                     </div>
@@ -4065,7 +4067,8 @@
                 return;
             }
             grid.innerHTML = sorted.map((p, index) => {
-                const stock = p.stock_quantity || 0;
+                const isBundle = Number(p.is_bundle) === 1;
+                const stock = isBundle ? Number(p.available_bundle_qty ?? p.stock_quantity ?? 0) : (p.stock_quantity || 0);
                 let stockClass = 'in-stock', stockLabel = `${formatPosQuantity(stock)}`;
                 if (stock === 0) { stockClass = 'out-stock'; stockLabel = 'نفد'; } 
                 else if (stock < 5) { stockClass = 'low-stock'; stockLabel = `${formatPosQuantity(stock)} ⚠️`; }
@@ -4075,7 +4078,7 @@
                 const delay = index * 30;
                 return `
                     <div class="product-card" style="animation-delay:${delay}ms" onclick="quickAddToCart(${p.id})">
-                        <span class="prod-name">${escapeHTML(p.name || 'بدون اسم')}</span>
+                        <span class="prod-name">${escapeHTML(p.name || 'بدون اسم')}${isBundle ? ' <small style="background:rgba(124,58,237,.14);color:#6d28d9;padding:1px 6px;border-radius:999px;font-weight:700;">عرض</small>' : ''}</span>
                         <span class="prod-price">${formatPosMoney(price)} ${_currCode}</span>
                         <span class="stock-badge ${stockClass}">${stockLabel}</span>
                         <button class="btn-add" onclick="event.stopPropagation();openAddToCartModal(${p.id})"><i class="fas fa-plus"></i> إضافة</button>
@@ -4093,7 +4096,7 @@
             }
             if (!product) return showToast('المنتج غير موجود', 'error');
             if (Number(product.is_set) === 1) return openAddToCartModal(productId);
-            const stock = product.stock_quantity || 0;
+            const stock = Number(product.is_bundle) === 1 ? Number(product.available_bundle_qty ?? product.stock_quantity ?? 0) : (product.stock_quantity || 0);
             if (!appSettings.allow_negative_stock && stock <= 0) {
                 return showToast('⚠️ المنتج غير متوفر', 'warning');
             }
@@ -4798,12 +4801,13 @@
             currentOrderVariants = await loadOrderProductVariants(product);
             const isSet = Number(product.is_set) === 1;
             if (isSet && !currentOrderVariants.some(v => v.id)) return showToast('لا توجد مقاسات فعلية لهذا الطقم؛ احفظ المقاسات أولًا', 'warning');
-            const fullStock = isSet && currentOrderVariants.length ? Math.min(...currentOrderVariants.map(v => Number(v.stock_quantity) || 0)) : Number(product.stock_quantity || 0);
+            const isBundle = Number(product.is_bundle) === 1;
+            const fullStock = isSet && currentOrderVariants.length ? Math.min(...currentOrderVariants.map(v => Number(v.stock_quantity) || 0)) : (isBundle ? Number(product.available_bundle_qty ?? product.stock_quantity ?? 0) : Number(product.stock_quantity || 0));
             currentOrderSaleMode = isSet ? (fullStock > 0 ? 'full_set' : 'size') : 'size';
             const firstVariant = currentOrderVariants.find(v => Number(v.stock_quantity || 0) > 0) || currentOrderVariants[0];
             const defaultSizePrice = firstVariant ? Number(firstVariant.selling_price ?? product.price ?? 0) : Number(product.price || 0);
             const cost = isSet ? (currentOrderSaleMode === 'full_set' ? Number(product.cost || 0) : Number(firstVariant?.cost ?? ((Number(product.cost || 0) / Math.max(currentOrderVariants.length, 1)))) ) : Number(product.cost || 0);
-            const stock = isSet ? (currentOrderSaleMode === 'full_set' ? fullStock : Number(firstVariant?.stock_quantity || 0)) : Number(product.stock_quantity || 0);
+            const stock = isSet ? (currentOrderSaleMode === 'full_set' ? fullStock : Number(firstVariant?.stock_quantity || 0)) : (isBundle ? Number(product.available_bundle_qty ?? product.stock_quantity ?? 0) : Number(product.stock_quantity || 0));
             const _rate = getOrderRate();
             const _currCode = getOrderCurrencyCode();
             const variantOptions = currentOrderVariants.map(v => `<option value="${v.id}" ${firstVariant && Number(v.id) === Number(firstVariant.id) ? 'selected' : ''}>${escapeHTML(v.label)} — ${formatPosMoney(v.selling_price ?? product.price ?? 0)} ريال — مخزون ${formatPosQuantity(v.stock_quantity || 0)}</option>`).join('');
@@ -4840,8 +4844,9 @@
             const variantId = isSet && saleMode === 'size' ? Number(document.getElementById('order-set-size')?.value || 0) : null;
             const variant = variantId ? currentOrderVariants.find(v => Number(v.id) === variantId) : null;
             if (isSet && saleMode === 'size' && !variant) return showToast('اختر مقاسًا صحيحًا للطقم', 'warning');
-            const fullStock = isSet && currentOrderVariants.length ? Math.min(...currentOrderVariants.map(v => Number(v.stock_quantity) || 0)) : Number(product.stock_quantity || 0);
-            const stock = isSet ? (saleMode === 'full_set' ? fullStock : Number(variant?.stock_quantity || 0)) : Number(product.stock_quantity || 0);
+            const isBundle = Number(product.is_bundle) === 1;
+            const fullStock = isSet && currentOrderVariants.length ? Math.min(...currentOrderVariants.map(v => Number(v.stock_quantity) || 0)) : (isBundle ? Number(product.available_bundle_qty ?? product.stock_quantity ?? 0) : Number(product.stock_quantity || 0));
+            const stock = isSet ? (saleMode === 'full_set' ? fullStock : Number(variant?.stock_quantity || 0)) : (isBundle ? Number(product.available_bundle_qty ?? product.stock_quantity ?? 0) : Number(product.stock_quantity || 0));
             if (!appSettings.allow_negative_stock && qty > stock) return showToast(`⚠️ الكمية (${formatPosQuantity(qty)}) أكبر من المخزون (${formatPosQuantity(stock)})`, 'warning');
             const cost = isSet ? (saleMode === 'full_set' ? Number(product.cost || 0) : Number(variant?.cost ?? (Number(product.cost || 0) / Math.max(currentOrderVariants.length, 1)))) : Number(product.cost || 0);
             const finalPrice = Math.max(0, price - discount);
@@ -4885,7 +4890,7 @@
             if (!item) return;
             editingCartIndex = index;
             const product = productsCache.find(p => p.id === item.id);
-            const stock = product ? product.stock_quantity || 0 : 999;
+            const stock = product ? (Number(product.is_bundle) === 1 ? Number(product.available_bundle_qty ?? product.stock_quantity ?? 0) : (product.stock_quantity || 0)) : 999;
             const content = document.getElementById('edit-cart-item-content');
             if (!content) return;
             const discount = item.discount || 0;
@@ -4921,7 +4926,7 @@
             if (index < 0 || index >= cart.length) return showToast('خطأ في التعديل', 'error');
             const item = cart[index];
             const product = productsCache.find(p => p.id === item.id);
-            const stock = product ? product.stock_quantity || 0 : 999;
+            const stock = product ? (Number(product.is_bundle) === 1 ? Number(product.available_bundle_qty ?? product.stock_quantity ?? 0) : (product.stock_quantity || 0)) : 999;
             
             if (qty <= 0) return showToast('الكمية يجب أن تكون أكبر من صفر', 'warning');
             if (product && Number(product.is_decimal_allowed) !== 1 && !Number.isInteger(qty)) return showToast('هذا المنتج لا يسمح بالكمية العشرية', 'warning');
@@ -5216,7 +5221,7 @@
 
             updateRateDisplays();
             if (paymentMethod === 'مدفوع مسبقاً (مختلط)') {
-                updateMixedDueAmounts();
+                updateTotalsFromPaidMixed('total');
             }
         }
 
@@ -5254,13 +5259,13 @@
             updatingPaidFromDiscount = false;
         }
 
-        function updateTotalsFromPaidMixed() {
+        function updateTotalsFromPaidMixed(source = 'wallet') {
             if (updatingMixedFromCash || updatingMixedFromWallet) return;
             if (cart.length === 0) return;
             const cashInput = document.getElementById('cash-paid');
             const walletInput = document.getElementById('wallet-paid');
-            let cashPaid = parseFloat(cashInput?.value) || 0;
-            let walletPaid = parseFloat(walletInput?.value) || 0;
+            let cashPaid = Math.max(0, parseFloat(cashInput?.value) || 0);
+            let walletPaid = Math.max(0, parseFloat(walletInput?.value) || 0);
             if (!isFinite(cashPaid)) cashPaid = 0;
             if (!isFinite(walletPaid)) walletPaid = 0;
             const subtotal = cart.reduce((s, i) => s + ((i.price || 0) - (i.discount || 0)) * i.quantity, 0);
@@ -5273,138 +5278,36 @@
             const fee = (parseFloat(document.getElementById('deliveryFee')?.value) || 0) * rate;
             const feePaidWithOrder = document.getElementById('deliveryFeePayment')?.value === 'مع الطلب';
             const totalDue = Math.max(0, subtotal - discountAmount + (feePaidWithOrder ? fee : 0));
-            if (totalDue <= 0) return;
+            if (totalDue <= 0) { updateMixedDueAmounts(); return; }
             const cashCurrencyId = parseInt(document.getElementById('mixed-cash-currency')?.value);
             const walletCurrencyId = parseInt(document.getElementById('mixed-wallet-currency')?.value);
-            const cashRate = getCurrencyRate(cashCurrencyId);
-            const walletRate = getCurrencyRate(walletCurrencyId);
+            const cashRate = getCurrencyRate(cashCurrencyId) || 1;
+            const walletRate = getCurrencyRate(walletCurrencyId) || 1;
             if (!isFinite(cashRate) || !isFinite(walletRate) || cashRate <= 0 || walletRate <= 0) return;
-            let cashInBase = cashPaid * cashRate;
-            let walletInBase = walletPaid * walletRate;
-            let totalPaidInBase = cashInBase + walletInBase;
-            const tolerance = 0.01;
 
-            if (Math.abs(totalPaidInBase - totalDue) <= tolerance) {
-                let newDiscount = subtotal - (totalPaidInBase - (feePaidWithOrder ? fee : 0));
-                if (newDiscount < 0) newDiscount = 0;
-                updatingDiscountFromPaid = true;
-                const discountInput = document.getElementById('cart-discount');
-                if (discountInput) {
-                    if (discountType === 'percentage') {
-                        const pct = subtotal > 0 ? (newDiscount / subtotal) * 100 : 0;
-                        discountInput.value = Number(pct.toFixed(2));
-                    } else {
-                        discountInput.value = (newDiscount / rate).toFixed(2);
-                    }
-                }
-                updateTotals();
-                updatingDiscountFromPaid = false;
-                return;
+            if (source === 'cash') {
+                const cashBase = cashPaid * cashRate;
+                const remWalletBase = Math.max(0, totalDue - cashBase);
+                updatingMixedFromCash = true;
+                if (walletInput) walletInput.value = (remWalletBase / walletRate).toFixed(2);
+                updatingMixedFromCash = false;
+            } else {
+                const walletBase = walletPaid * walletRate;
+                const remCashBase = Math.max(0, totalDue - walletBase);
+                updatingMixedFromWallet = true;
+                if (cashInput) cashInput.value = (remCashBase / cashRate).toFixed(2);
+                updatingMixedFromWallet = false;
             }
-            if (cashPaid === 0 && walletPaid === 0) return;
-
-            if (cashPaid > 0 && Math.abs(totalPaidInBase - totalDue) > tolerance) {
-                let remainingInBase = Math.max(0, totalDue - cashInBase);
-                let newWalletPaid = remainingInBase / walletRate;
-                if (isFinite(newWalletPaid) && newWalletPaid >= 0) {
-                    updatingMixedFromWallet = true;
-                    if (walletInput) walletInput.value = newWalletPaid.toFixed(2);
-                    updatingMixedFromWallet = false;
-                    walletPaid = newWalletPaid;
-                    walletInBase = walletPaid * walletRate;
-                    totalPaidInBase = cashInBase + walletInBase;
-                }
-            } else if (walletPaid > 0 && Math.abs(totalPaidInBase - totalDue) > tolerance) {
-                let remainingInBase = Math.max(0, totalDue - walletInBase);
-                let newCashPaid = remainingInBase / cashRate;
-                if (isFinite(newCashPaid) && newCashPaid >= 0) {
-                    updatingMixedFromCash = true;
-                    if (cashInput) cashInput.value = newCashPaid.toFixed(2);
-                    updatingMixedFromCash = false;
-                    cashPaid = newCashPaid;
-                    cashInBase = cashPaid * cashRate;
-                    totalPaidInBase = cashInBase + walletInBase;
-                }
-            }
-
-            if (totalPaidInBase > totalDue + tolerance) {
-                let excessInBase = totalPaidInBase - totalDue;
-                if (cashPaid > 0) {
-                    let newCashInBase = Math.max(0, cashInBase - excessInBase);
-                    let newCashPaid = newCashInBase / cashRate;
-                    if (isFinite(newCashPaid) && newCashPaid >= 0) {
-                        updatingMixedFromCash = true;
-                        if (cashInput) cashInput.value = newCashPaid.toFixed(2);
-                        updatingMixedFromCash = false;
-                        cashPaid = newCashPaid;
-                        cashInBase = cashPaid * cashRate;
-                        totalPaidInBase = cashInBase + walletInBase;
-                    }
-                } else if (walletPaid > 0) {
-                    let newWalletInBase = Math.max(0, walletInBase - excessInBase);
-                    let newWalletPaid = newWalletInBase / walletRate;
-                    if (isFinite(newWalletPaid) && newWalletPaid >= 0) {
-                        updatingMixedFromWallet = true;
-                        if (walletInput) walletInput.value = newWalletPaid.toFixed(2);
-                        updatingMixedFromWallet = false;
-                        walletPaid = newWalletPaid;
-                        walletInBase = walletPaid * walletRate;
-                        totalPaidInBase = cashInBase + walletInBase;
-                    }
-                }
-            }
-
-            let newDiscount = subtotal - (totalPaidInBase - (feePaidWithOrder ? fee : 0));
-            if (newDiscount < 0) newDiscount = 0;
-            updatingDiscountFromPaid = true;
-            const discountInput = document.getElementById('cart-discount');
-            if (discountInput) {
-                if (discountType === 'percentage') {
-                    const pct = subtotal > 0 ? (newDiscount / subtotal) * 100 : 0;
-                    discountInput.value = Number(pct.toFixed(2));
-                } else {
-                    discountInput.value = (newDiscount / rate).toFixed(2);
-                }
-            }
-            updateTotals();
-            updatingDiscountFromPaid = false;
             updateMixedDueAmounts();
         }
 
         function updateMixedDueAmounts() {
-            const subtotal = cart.reduce((s, i) => s + ((i.price || 0) - (i.discount || 0)) * i.quantity, 0);
-            const rate = getOrderRate();
-            const discountDisplay = parseFloat(document.getElementById('cart-discount')?.value) || 0;
-            const discountType = document.getElementById('discount-type')?.value || 'fixed';
-            let discountAmount = discountType === 'percentage'
-                ? subtotal * (Math.min(discountDisplay, 100) / 100)
-                : Math.min(discountDisplay * rate, subtotal);
-            const fee = (parseFloat(document.getElementById('deliveryFee')?.value) || 0) * rate;
-            const feePaidWithOrder = document.getElementById('deliveryFeePayment')?.value === 'مع الطلب';
-            const totalDue = Math.max(0, subtotal - discountAmount + (feePaidWithOrder ? fee : 0));
-            const cashCurrencyId = parseInt(document.getElementById('mixed-cash-currency')?.value);
-            const walletCurrencyId = parseInt(document.getElementById('mixed-wallet-currency')?.value);
-            const cashRate = getCurrencyRate(cashCurrencyId);
-            const walletRate = getCurrencyRate(walletCurrencyId);
-            const cashPaid = parseFloat(document.getElementById('cash-paid')?.value) || 0;
-            const walletPaid = parseFloat(document.getElementById('wallet-paid')?.value) || 0;
-            let cashDue = 0, walletDue = 0;
-            if (cashPaid === 0 && walletPaid === 0) { cashDue = totalDue / cashRate; walletDue = 0; } 
-            else if (cashPaid === 0) { walletDue = totalDue / walletRate; cashDue = 0; } 
-            else if (walletPaid === 0) { cashDue = totalDue / cashRate; walletDue = 0; } 
-            else {
-                let totalPaidInBase = (cashPaid * cashRate) + (walletPaid * walletRate);
-                if (totalPaidInBase > 0) {
-                    let cashRatio = (cashPaid * cashRate) / totalPaidInBase;
-                    let walletRatio = (walletPaid * walletRate) / totalPaidInBase;
-                    cashDue = (totalDue * cashRatio) / cashRate;
-                    walletDue = (totalDue * walletRatio) / walletRate;
-                } else { cashDue = totalDue / cashRate; walletDue = 0; }
-            }
+            const cashPaid = Math.max(0, parseFloat(document.getElementById('cash-paid')?.value) || 0);
+            const walletPaid = Math.max(0, parseFloat(document.getElementById('wallet-paid')?.value) || 0);
             const cashDueEl = document.getElementById('mixed-cash-due');
-            if (cashDueEl) cashDueEl.textContent = formatPosMoney(cashDue, 2);
+            if (cashDueEl) cashDueEl.textContent = formatPosMoney(cashPaid, 2);
             const walletDueEl = document.getElementById('mixed-wallet-due');
-            if (walletDueEl) walletDueEl.textContent = formatPosMoney(walletDue, 2);
+            if (walletDueEl) walletDueEl.textContent = formatPosMoney(walletPaid, 2);
         }
 
         function handlePaymentMethodChange() {
@@ -5412,11 +5315,11 @@
             const isWalletPrepaid = method === 'مدفوع مسبقاً (محفظة)';
             const isMixedPrepaid = method === 'مدفوع مسبقاً (مختلط)';
             const walletSel = document.getElementById('wallet-selection');
-            if (walletSel) walletSel.style.display = (isWalletPrepaid || isMixedPrepaid) ? 'block' : 'none';
+            if (walletSel) walletSel.style.display = isWalletPrepaid ? 'block' : 'none';
             const mixedPay = document.getElementById('mixed-payment');
             if (mixedPay) mixedPay.style.display = isMixedPrepaid ? 'block' : 'none';
             const paidRow = document.getElementById('paid-amount-row');
-            if (paidRow) paidRow.style.display = (isWalletPrepaid || isMixedPrepaid) ? 'flex' : 'none';
+            if (paidRow) paidRow.style.display = isWalletPrepaid ? 'flex' : 'none';
             const paidInput = document.getElementById('paid-amount');
             if (paidInput) paidInput.readOnly = (isWalletPrepaid || isMixedPrepaid);
             const hint = document.getElementById('paid-hint');
@@ -5668,14 +5571,13 @@
                 const _editRate = getOrderRate();
                 document.getElementById('deliveryFee').value = Number(((parseFloat(order.delivery_fee) || 0) / _editRate).toFixed(2));
 
-                const paymentMethod = order.payment_method || 'عند الاستلام';
+                const paymentMethod = String(order.payment_method || 'عند الاستلام');
+                const pmLower = paymentMethod.toLowerCase();
                 let normalizedPaymentMethod = 'عند الاستلام';
-                if (paymentMethod.includes('مدفوع مسبقاً') || paymentMethod.includes('prepaid')) {
-                    if (paymentMethod.includes('مختلط') || paymentMethod.includes('mixed')) {
-                        normalizedPaymentMethod = 'مدفوع مسبقاً (مختلط)';
-                    } else {
-                        normalizedPaymentMethod = 'مدفوع مسبقاً (محفظة)';
-                    }
+                if (pmLower.includes('مختلط') || pmLower.includes('mixed')) {
+                    normalizedPaymentMethod = 'مدفوع مسبقاً (مختلط)';
+                } else if (pmLower.includes('مدفوع مسبق') || pmLower.includes('مدفوع مقدم') || pmLower.includes('prepaid')) {
+                    normalizedPaymentMethod = 'مدفوع مسبقاً (محفظة)';
                 }
                 document.getElementById('payment-method').value = normalizedPaymentMethod;
                 handlePaymentMethodChange(); 
@@ -5782,14 +5684,14 @@
                             onWalletSelectChange();
                             
                         } else if (details.prepaid_method === 'mixed' || normalizedPaymentMethod === 'مدفوع مسبقاً (مختلط)') {
-                            const wId = details.wallet_id || order.prepaid_wallet_id;
+                            const wId = details.wallet_id || order.wallet_id || order.prepaid_wallet_id;
                             const cashCur = details.cash_currency_id || order.cash_currency_id;
-                            const wCur = details.wallet_currency_id || order.wallet_currency_id;
-                            const cashAmt = details.cash_amount || order.prepaid_cash_amount || 0;
-                            const wAmt = details.wallet_amount || order.prepaid_wallet_amount || 0;
+                            const wCur = details.wallet_currency_id || details.currency_id || order.wallet_currency_id;
+                            const cashAmt = details.cash_amount ?? order.cash_paid ?? order.expected_cash ?? order.prepaid_cash_amount ?? 0;
+                            const wAmt = details.wallet_amount ?? order.wallet_paid ?? order.prepaid_wallet_amount ?? 0;
 
-                            document.getElementById('cash-paid').value = cashAmt;
-                            document.getElementById('wallet-paid').value = wAmt;
+                            document.getElementById('cash-paid').value = Number(cashAmt || 0);
+                            document.getElementById('wallet-paid').value = Number(wAmt || 0);
                             
                             ensureSelectOption('mixed-cash-currency', cashCur, `عملة #${formatPosMoney(cashCur)}`);
                             ensureSelectOption('mixed-wallet-currency', wCur, `عملة #${wCur}`);
@@ -5911,24 +5813,31 @@
             }
             order_currency_id = wallet_currency_id;
         } else if (paymentMethod === 'مدفوع مسبقاً (مختلط)') {
-            // === الدفع المختلط (جزء محفظة مقدماً + باقي نقد عند الاستلام) ===
+            // === الدفع المختلط (جزء محفظة مقدماً + باقي نقد عند الاستلام عن طريق الموصل) ===
             // لا نرسل prepaid_payment_method، ونغير payment_method إلى 'مختلط' في الـ payload
-            prepaid_payment_method = null;  // مهم: لا ترسل 'mixed' هنا، الخادم سيتعرف من payment_method
+            prepaid_payment_method = null;
             prepaid_cash_amount = parseFloat(document.getElementById('cash-paid')?.value) || 0;
             prepaid_wallet_amount = parseFloat(document.getElementById('wallet-paid')?.value) || 0;
             prepaid_wallet_id = document.getElementById('mixed-wallet')?.value;
             cash_currency_id = parseInt(document.getElementById('mixed-cash-currency')?.value);
             wallet_currency_id = parseInt(document.getElementById('mixed-wallet-currency')?.value);
-            if (prepaid_cash_amount <= 0 && prepaid_wallet_amount <= 0) return showToast('أدخل مبلغاً مدفوعاً', 'warning');
-            if (prepaid_wallet_amount > 0 && !prepaid_wallet_id) return showToast('اختر المحفظة', 'warning');
-            // تحقق من أن إجمالي المدفوع (بعد التحويل للعملة الأساسية) لا يقل عن الإجمالي المطلوب
-            let totalPaidInBase = 0;
-            if (cash_currency_id) totalPaidInBase += prepaid_cash_amount * getCurrencyRate(cash_currency_id);
-            else totalPaidInBase += prepaid_cash_amount;
-            if (wallet_currency_id) totalPaidInBase += prepaid_wallet_amount * getCurrencyRate(wallet_currency_id);
-            else totalPaidInBase += prepaid_wallet_amount;
+            if (prepaid_wallet_amount <= 0) return showToast('أدخل المبلغ المدفوع مسبقاً بالمحفظة', 'warning');
+            if (!prepaid_wallet_id) return showToast('اختر المحفظة للدفع المسبق', 'warning');
+            const cashR = cash_currency_id ? getCurrencyRate(cash_currency_id) : 1;
+            const walletR = wallet_currency_id ? getCurrencyRate(wallet_currency_id) : 1;
+            const walletBase = prepaid_wallet_amount * walletR;
+            const cashBase = prepaid_cash_amount * cashR;
+            if (walletBase >= total - 0.5) {
+                showToast('⚠️ مبلغ المحفظة يغطي الإجمالي كاملًا؛ اختر "مدفوع مسبقاً (محفظة)"', 'warning');
+                return;
+            }
+            if (cashBase <= 0.01) {
+                showToast('⚠️ يجب أن يكون هناك مبلغ متبقي عند الاستلام عن طريق الموصل', 'warning');
+                return;
+            }
+            const totalPaidInBase = cashBase + walletBase;
             if (totalPaidInBase < total - 0.5) {
-                showToast(`⚠️ المبلغ المدفوع أقل من الإجمالي (${formatPosMoney(total)} ريال)`, 'warning');
+                showToast(`⚠️ مجموع المسبق والمتبقي أقل من الإجمالي (${formatPosMoney(total)} ريال)`, 'warning');
                 return;
             }
             order_currency_id = cash_currency_id || wallet_currency_id || null;

@@ -2168,13 +2168,52 @@
             return String(order?.payment_method || '').includes('مختلط');
         }
 
+        function getDeliveryFeeDue(order) {
+            const payment = String(order?.delivery_fee_payment || '').trim();
+            return payment === 'عند الاستلام' ? Math.max(0, parseFloat(order?.delivery_fee || 0) || 0) : 0;
+        }
+
+        function getOrderPrepaidAmount(order) {
+            if (isPrepaidOrder(order)) return Math.max(0, parseFloat(order?.total_amount || 0) || 0);
+            if (!isMixedOrder(order)) return 0;
+            if (order?.prepaid_paid !== undefined && order?.prepaid_paid !== null && parseFloat(order.prepaid_paid) > 0) {
+                return Math.max(0, parseFloat(order.prepaid_paid) || 0);
+            }
+            try {
+                const det = typeof order?.actual_payment_details === 'string'
+                    ? JSON.parse(order.actual_payment_details)
+                    : (order?.actual_payment_details || null);
+                if (det) {
+                    if (parseFloat(det.wallet_amount_base) > 0) return parseFloat(det.wallet_amount_base);
+                    if (parseFloat(det.wallet_amount) > 0) return parseFloat(det.wallet_amount) * (parseFloat(det.wallet_exchange_rate) || 1);
+                }
+            } catch (_) {}
+            if (parseFloat(order?.wallet_paid) > 0) return parseFloat(order.wallet_paid);
+            return 0;
+        }
+
         function getOrderDueAmount(order) {
-            // المدفوع مسبقاً بالكامل لا يُطلب من المندوب تحصيل أي مبلغ.
-            if (isPrepaidOrder(order)) return 0;
-            const rawDue = order?.expected_cash !== undefined && order?.expected_cash !== null
-                ? order.expected_cash
-                : (order?.total_amount || 0);
-            return Math.max(0, parseFloat(rawDue) || 0);
+            // المدفوع مسبقاً لا يُطلب من المندوب قيمة المنتجات، لكن رسوم التوصيل تبقى مستحقة إن كانت «عند الاستلام».
+            if (isPrepaidOrder(order)) return getDeliveryFeeDue(order);
+            if (order?.expected_cash !== undefined && order?.expected_cash !== null) {
+                const exp = Math.max(0, parseFloat(order.expected_cash) || 0);
+                if (!isMixedOrder(order) || exp > 0) return exp;
+            }
+            if (isMixedOrder(order)) {
+                try {
+                    const det = typeof order?.actual_payment_details === 'string'
+                        ? JSON.parse(order.actual_payment_details)
+                        : (order?.actual_payment_details || null);
+                    if (det) {
+                        if (parseFloat(det.cash_amount_base) > 0) return parseFloat(det.cash_amount_base) + getDeliveryFeeDue(order);
+                        if (parseFloat(det.cash_amount) > 0) return parseFloat(det.cash_amount) * (parseFloat(det.cash_exchange_rate) || 1) + getDeliveryFeeDue(order);
+                    }
+                } catch (_) {}
+                const pre = getOrderPrepaidAmount(order);
+                const tot = Math.max(0, parseFloat(order?.total_amount || 0) || 0);
+                if (pre > 0 && tot > pre) return Math.max(0, tot - pre) + getDeliveryFeeDue(order);
+            }
+            return Math.max(0, parseFloat(order?.total_amount || 0) || 0) + getDeliveryFeeDue(order);
         }
 
         // =============================================================
@@ -2931,8 +2970,8 @@ function renderOrders(orders) {
                 <div class="amount-info">
                     <span>💰 ${order.total_amount} ريال</span>
                     ${order.delivery_fee ? `<span>🚚 ${order.delivery_fee}</span>` : ''}
-                    <span>${isPrepaid ? '💳 مدفوع مسبقاً' : '💵 عند الاستلام'}</span>
-                    ${dueAmount > 0 ? `<span class="due-group"><span class="due">المستحق: ${dueAmount.toFixed(2)} ريال</span>${isMixed && !isFinished ? `<button type="button" class="refresh-due-btn" title="تحديث المبلغ المستحق" aria-label="تحديث المبلغ المستحق" onclick="refreshOrderDue('${order.id}', this)">🔄</button>` : ''}</span>` : ''}
+                    <span>${isPrepaid ? '💳 مدفوع مسبقاً' : (isMixed ? `🔄 مختلط (مسبق محفظة: ${getOrderPrepaidAmount(order).toFixed(2)})` : '💵 عند الاستلام')}</span>
+                    ${dueAmount > 0 ? `<span class="due-group"><span class="due">${isMixed ? 'الباقي عند الاستلام' : 'المستحق'}: ${dueAmount.toFixed(2)} ريال</span>${isMixed && !isFinished ? `<button type="button" class="refresh-due-btn" title="تحديث المبلغ المستحق" aria-label="تحديث المبلغ المستحق" onclick="refreshOrderDue('${order.id}', this)">🔄</button>` : ''}</span>` : ''}
                 </div>
                 ${returnInfoHtml}
                 ${fullInvoiceBtnHtml}
@@ -3997,10 +4036,12 @@ function renderOrders(orders) {
 
             let defaultMethod = 'نقدي';
             if (order.payment_method && order.payment_method.includes('مختلط')) {
-                defaultMethod = 'مختلط';
+                defaultMethod = 'نقدي';
             } else if (order.payment_method && order.payment_method.includes('محفظة')) {
                 defaultMethod = 'محفظة';
             }
+
+            const prepaidAmountModal = isMixedOrder(order) ? getOrderPrepaidAmount(order) : 0;
 
             let modalHtml = `
             <h3>🔄 تحديث الطلب #${orderId}</h3>
@@ -4008,7 +4049,8 @@ function renderOrders(orders) {
                 <p style="margin:0; font-size:0.82rem;"><strong>👤 العميل:</strong> ${order.customer_name || 'عميل'}</p>
                 <p style="margin:4px 0 0; font-size:0.82rem;"><strong>💰 الإجمالي:</strong> ${order.total_amount || 0} ريال</p>
                 <p style="margin:4px 0 0; font-size:0.82rem;"><strong>💳 طريقة الدفع الأصلية:</strong> ${order.payment_method || 'غير محدد'}</p>
-                ${order.expected_cash !== undefined ? `<p style="margin:4px 0 0; font-size:0.82rem; color:var(--success);"><strong>💵 المبلغ النقدي المتبقي:</strong> ${order.expected_cash} ريال</p>` : ''}
+                ${prepaidAmountModal > 0 ? `<p style="margin:4px 0 0; font-size:0.82rem; color:var(--primary);"><strong>💳 المدفوع مسبقاً (محفظة):</strong> ${prepaidAmountModal.toFixed(2)} ريال</p>` : ''}
+                ${due > 0 ? `<p style="margin:4px 0 0; font-size:0.82rem; color:var(--success);"><strong>💵 المبلغ المتبقي عند الاستلام:</strong> ${due.toFixed(2)} ريال</p>` : ''}
             </div>
 
                 <label>🏷️ حالة التوصيل</label>
@@ -5104,8 +5146,8 @@ function renderOrders(orders) {
                         <div class="amount-info" style="margin:6px 0;">
                             <span>💰 ${order.total_amount} ريال</span>
                             ${order.delivery_fee ? `<span>🚚 ${order.delivery_fee}</span>` : ''}
-                            <span>${isPrepaid ? '💳 مدفوع مسبقاً' : '💵 عند الاستلام'}</span>
-                            ${dueAmount > 0 ? `<span class="due-group"><span class="due">المستحق: ${dueAmount.toFixed(2)} ريال</span></span>` : ''}
+                            <span>${isPrepaid ? '💳 مدفوع مسبقاً' : (isMixed ? `🔄 مختلط (مسبق محفظة: ${getOrderPrepaidAmount(order).toFixed(2)})` : '💵 عند الاستلام')}</span>
+                            ${dueAmount > 0 ? `<span class="due-group"><span class="due">${isMixed ? 'الباقي عند الاستلام' : 'المستحق'}: ${dueAmount.toFixed(2)} ريال</span></span>` : ''}
                         </div>
 
                         <button type="button" class="btn-full-invoice ${hasManyItems ? 'has-many' : ''}" style="margin:6px 0;" onclick="closeSwipeableCardsModal(false); showInvoice('${order.id}')">
