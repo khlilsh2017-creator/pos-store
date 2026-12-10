@@ -21,6 +21,8 @@
     <title>طلب إنترنت - الجوال</title>
     <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@300;400;600;700;800&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
+    <script src="https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js" defer></script>
+    <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js" defer></script>
     <style>
         /* --- RESET & ROOT --- */
         * {
@@ -1832,6 +1834,157 @@
             font-weight: 500;
         }
 
+        /* --- INLINE LIVE BARCODE CAMERA (LIKE BARCODE CHECKER) --- */
+        .top-search-bar .btn-camera-top {
+            width: 44px !important;
+            min-width: 44px !important;
+            max-width: 44px !important;
+            height: 44px;
+            padding: 0 !important;
+            border-radius: 12px;
+            font-size: 1.05rem;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            flex: 0 0 44px !important;
+            background: linear-gradient(135deg, #0ea5e9 0%, #2563eb 100%);
+            color: #fff;
+            border: none;
+            box-shadow: 0 3px 10px rgba(37, 99, 235, 0.25);
+            transition: var(--transition);
+        }
+        .top-search-bar .btn-camera-top.cam-active {
+            background: linear-gradient(135deg, #16a34a 0%, #15803d 100%);
+            box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.25);
+        }
+        .top-search-bar .btn-camera-top.cam-paused {
+            background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+        }
+        .inline-cam-box {
+            display: none;
+            margin: 0 10px 12px;
+            background: #0b1220;
+            border: 2px solid var(--primary);
+            border-radius: var(--radius);
+            overflow: hidden;
+            box-shadow: var(--shadow-lg);
+        }
+        .inline-cam-box.active { display: block; }
+        .inline-cam-viewport {
+            position: relative;
+            width: 100%;
+            height: 190px;
+            background: #000;
+            overflow: hidden;
+        }
+        .inline-cam-viewport.size-sm { height: 145px; }
+        .inline-cam-viewport.size-md { height: 190px; }
+        .inline-cam-viewport.size-lg { height: 255px; }
+        .inline-cam-viewport video {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            display: block;
+        }
+        .inline-cam-guide {
+            position: absolute;
+            top: 50%; left: 50%;
+            transform: translate(-50%, -50%);
+            width: 78%; max-width: 300px;
+            height: 58%; max-height: 120px;
+            border: 2px solid rgba(34, 197, 94, 0.9);
+            border-radius: 12px;
+            box-shadow: 0 0 0 1200px rgba(0, 0, 0, 0.38);
+            pointer-events: none;
+        }
+        .inline-cam-laser {
+            position: absolute;
+            left: 6%; right: 6%;
+            height: 2px;
+            background: #22c55e;
+            box-shadow: 0 0 8px #22c55e;
+            animation: inlineCamLaser 1.8s ease-in-out infinite;
+        }
+        .inline-cam-box.paused .inline-cam-laser { animation-play-state: paused; background: #f59e0b; }
+        @keyframes inlineCamLaser {
+            0%, 100% { top: 14%; }
+            50% { top: 84%; }
+        }
+        .inline-cam-badge {
+            position: absolute;
+            top: 8px; right: 8px;
+            background: rgba(15, 23, 42, 0.78);
+            color: #fff;
+            font-size: 0.68rem;
+            font-weight: 700;
+            padding: 3px 9px;
+            border-radius: 99px;
+            backdrop-filter: blur(4px);
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            max-width: calc(100% - 16px);
+        }
+        .inline-cam-feedback {
+            position: absolute;
+            bottom: 8px; left: 50%;
+            transform: translateX(-50%);
+            background: rgba(22, 163, 74, 0.94);
+            color: #fff;
+            font-size: 0.76rem;
+            font-weight: 800;
+            padding: 4px 12px;
+            border-radius: 99px;
+            white-space: nowrap;
+            max-width: 92%;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            display: none;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+        }
+        .inline-cam-feedback.err { background: rgba(220, 38, 38, 0.94); }
+        .inline-cam-controls {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            padding: 8px 10px;
+            background: #111827;
+            flex-wrap: wrap;
+        }
+        .inline-cam-controls button {
+            flex: 1;
+            min-width: 72px;
+            min-height: 36px;
+            border-radius: 9px;
+            border: 1px solid rgba(255,255,255,0.14);
+            background: #1f2937;
+            color: #f8fafc;
+            font-family: inherit;
+            font-size: 0.76rem;
+            font-weight: 700;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 5px;
+            cursor: pointer;
+            padding: 4px 8px;
+        }
+        .inline-cam-controls button:active { transform: scale(0.96); }
+        .inline-cam-controls button.btn-cam-stop { background: #dc2626; border-color: #dc2626; color: #fff; }
+        .inline-cam-controls button.btn-cam-torch-on { background: #f59e0b; border-color: #f59e0b; color: #0f172a; }
+        .inline-cam-controls button.btn-cam-paused { background: #16a34a; border-color: #16a34a; color: #fff; }
+        .cam-setting-select {
+            padding: 5px 8px;
+            border-radius: 8px;
+            border: 1px solid var(--border);
+            background: var(--card);
+            color: var(--text);
+            font-family: inherit;
+            font-size: 0.78rem;
+            font-weight: 600;
+            min-width: 135px;
+        }
+
         /* --- CAMERA SCANNER --- */
         #scanner-container {
             position: fixed;
@@ -2081,6 +2234,9 @@
                     <i class="fas fa-times-circle"></i>
                 </button>
             </div>
+            <button type="button" class="btn btn-camera-top" id="btn-camera-scan-top" onclick="toggleInlineCamera()" title="مسح باركود بالكاميرا">
+                <i class="fas fa-camera"></i>
+            </button>
             <button type="button" class="btn btn-primary btn-search-go" id="btn-search-trigger-ph" onclick="triggerSearch()" title="بحث">
                 <i class="fas fa-arrow-left"></i>
             </button>
@@ -2091,6 +2247,33 @@
         <span id="search-hint" style="display:none;"></span>
         <!-- القائمة المنسدلة لنتائج البحث -->
         <div class="search-dropdown" id="search-dropdown"></div>
+    </div>
+
+    <!-- ===== INLINE LIVE BARCODE CAMERA ===== -->
+    <div id="inline-cam-box" class="inline-cam-box">
+        <div id="inline-cam-viewport" class="inline-cam-viewport size-md">
+            <video id="inline-cam-video" autoplay playsinline muted></video>
+            <div class="inline-cam-guide"><div class="inline-cam-laser"></div></div>
+            <div id="inline-cam-badge" class="inline-cam-badge"><i class="fas fa-circle" style="color:#22c55e;font-size:0.55rem;"></i> جاري تشغيل الكاميرا...</div>
+            <div id="inline-cam-feedback" class="inline-cam-feedback"></div>
+        </div>
+        <div class="inline-cam-controls">
+            <button type="button" id="btn-cam-pause" onclick="toggleInlineCameraPause()">
+                <i class="fas fa-pause"></i> إيقاف مؤقت
+            </button>
+            <button type="button" id="btn-cam-torch" onclick="toggleInlineCameraTorch()" style="display:none;">
+                <i class="fas fa-bolt"></i> فلاش
+            </button>
+            <button type="button" id="btn-cam-flip" onclick="switchInlineCameraFacing()" title="تبديل الكاميرا الأمامية/الخلفية">
+                <i class="fas fa-sync-alt"></i> تبديل
+            </button>
+            <button type="button" onclick="openCameraSettingsDirectly()" title="إعدادات الكاميرا والمسح">
+                <i class="fas fa-sliders-h"></i> إعدادات
+            </button>
+            <button type="button" class="btn-cam-stop" onclick="closeInlineCamera()">
+                <i class="fas fa-times"></i> إغلاق
+            </button>
+        </div>
     </div>
 
     <!-- ===== MAIN ===== -->
@@ -2667,6 +2850,88 @@
                         <button type="button" class="btn btn-xs btn-outline" onclick="testSound()" title="تجربة الصوت" style="min-height:28px; padding:3px 8px;">
                             <i class="fas fa-play"></i> تجربة
                         </button>
+                    </div>
+                </div>
+
+                <!-- إعدادات كاميرا مسح الباركود -->
+                <div class="settings-card" id="camera-settings-card">
+                    <div class="settings-card-header">
+                        <i class="fas fa-camera text-primary"></i>
+                        <span>إعدادات كاميرا مسح الباركود</span>
+                    </div>
+                    <div class="settings-row">
+                        <span>عند قراءة الباركود:</span>
+                        <select id="cam-setting-action" class="cam-setting-select" onchange="saveCamSettingsFromUI()">
+                            <option value="add_direct">إضافة فورية للسلة</option>
+                            <option value="open_modal">فتح نافذة الكمية والسعر</option>
+                            <option value="search_only">عرض في نتائج البحث فقط</option>
+                        </select>
+                    </div>
+                    <div class="settings-row">
+                        <span>مهلة تكرار نفس الباركود:</span>
+                        <select id="cam-setting-cooldown" class="cam-setting-select" onchange="saveCamSettingsFromUI()">
+                            <option value="1000">1 ثانية (سريع جداً)</option>
+                            <option value="1500">1.5 ثانية</option>
+                            <option value="2000">2 ثانية (افتراضي)</option>
+                            <option value="3000">3 ثوانٍ (آمن)</option>
+                        </select>
+                    </div>
+                    <div class="settings-row">
+                        <span>حجم نافذة الكاميرا:</span>
+                        <select id="cam-setting-size" class="cam-setting-select" onchange="saveCamSettingsFromUI()">
+                            <option value="sm">صغير (مساحة أكبر للسلة)</option>
+                            <option value="md">متوسط (افتراضي)</option>
+                            <option value="lg">كبير</option>
+                        </select>
+                    </div>
+                    <div class="settings-row">
+                        <span>الكاميرا الافتراضية:</span>
+                        <select id="cam-setting-facing" class="cam-setting-select" onchange="saveCamSettingsFromUI()">
+                            <option value="environment">الخلفية</option>
+                            <option value="user">الأمامية</option>
+                        </select>
+                    </div>
+                    <div class="settings-row">
+                        <label class="toggle-switch-label">
+                            <input type="checkbox" id="cam-setting-autoclose" onchange="saveCamSettingsFromUI()" />
+                            <span>إغلاق الكاميرا تلقائياً بعد كل مسح ناجح</span>
+                        </label>
+                    </div>
+                    <div class="settings-row">
+                        <label class="toggle-switch-label">
+                            <input type="checkbox" id="cam-setting-autopause" onchange="saveCamSettingsFromUI()" />
+                            <span>إيقاف مؤقت تلقائي بعد المسح (استئناف بضغطة)</span>
+                        </label>
+                    </div>
+                    <div class="settings-row">
+                        <label class="toggle-switch-label">
+                            <input type="checkbox" id="cam-setting-autoopen" onchange="saveCamSettingsFromUI()" />
+                            <span>تشغيل الكاميرا تلقائياً عند فتح الصفحة</span>
+                        </label>
+                    </div>
+                    <div class="settings-row">
+                        <label class="toggle-switch-label">
+                            <input type="checkbox" id="cam-setting-beep" onchange="saveCamSettingsFromUI()" checked />
+                            <span>🔊 صوت تنبيه عند قراءة الباركود</span>
+                        </label>
+                    </div>
+                    <div class="settings-row">
+                        <label class="toggle-switch-label">
+                            <input type="checkbox" id="cam-setting-vibrate" onchange="saveCamSettingsFromUI()" checked />
+                            <span>📳 اهتزاز عند قراءة الباركود</span>
+                        </label>
+                    </div>
+                    <div class="settings-row">
+                        <label class="toggle-switch-label">
+                            <input type="checkbox" id="cam-setting-addnotfound" onchange="saveCamSettingsFromUI()" />
+                            <span>➕ فتح نافذة إضافة منتج إذا كان الباركود غير مسجّل</span>
+                        </label>
+                    </div>
+                    <div class="settings-row">
+                        <label class="toggle-switch-label">
+                            <input type="checkbox" id="cam-setting-zxing" onchange="saveCamSettingsFromUI()" checked />
+                            <span>🛡️ تفعيل المحرك الاحتياطي (ZXing) لتحسين القراءة</span>
+                        </label>
                     </div>
                 </div>
 
@@ -3340,6 +3605,7 @@
             if (archivedCheckbox) archivedCheckbox.checked = !!showArchivedProducts;
             const inventoriedCheckbox = document.getElementById('setting-show-inventoried');
             if (inventoriedCheckbox) inventoriedCheckbox.checked = !!showInventoriedProducts;
+            syncCamSettingsUI();
             openModal('settings-modal');
         }
 
@@ -4114,7 +4380,8 @@
                     const normName = normalizeArabic(p.name || '');
                     const barcode = (p.barcode || '').toLowerCase();
                     const sku = (p.sku || '').toLowerCase();
-                    return normName.includes(normSearch) || barcode.includes(rawSearch) || sku.includes(rawSearch);
+                    const extraBc = Array.isArray(p.extra_barcodes) ? p.extra_barcodes.join(' ').toLowerCase() : '';
+                    return normName.includes(normSearch) || barcode.includes(rawSearch) || sku.includes(rawSearch) || extraBc.includes(rawSearch);
                 });
                 if (selectedCategoryId) {
                     const catFiltered = filtered.filter(p => p.category_id == selectedCategoryId);
@@ -4230,52 +4497,416 @@
             }
         }
 
-        let scannerStream = null;
+        // ================================================================
+        //  كاميرا مسح الباركود المدمجة المباشرة (BarcodeDetector + ZXing + إعدادات كاملة)
+        // ================================================================
+        const CAM_SETTINGS_KEY = 'add_order_cam_settings_v1';
+        const DEFAULT_CAM_SETTINGS = {
+            scanAction: 'add_direct',     // 'add_direct' | 'open_modal' | 'search_only'
+            cooldownMs: 2000,
+            viewportSize: 'md',           // 'sm' | 'md' | 'lg'
+            facingMode: 'environment',    // 'environment' | 'user'
+            autoCloseAfterScan: false,
+            autoPauseAfterScan: false,
+            autoOpenOnLoad: false,
+            beepOnScan: true,
+            vibrateOnScan: true,
+            openAddOnNotFound: false,
+            enableZxingFallback: true
+        };
+        let camSettings = { ...DEFAULT_CAM_SETTINGS };
+        let inlineCamStream = null;
+        let inlineCamTrack = null;
+        let inlineCamActive = false;
+        let inlineCamPaused = false;
+        let inlineCamTorchOn = false;
+        let inlineCamDetectorTimer = null;
+        let inlineCamZxingTimer = null;
+        let inlineCamZxingReader = null;
+        let inlineCamZxingCanvas = null;
+        let inlineCamLastCode = '';
+        let inlineCamLastTime = 0;
+        let inlineCamFeedbackTimer = null;
 
-        function openCameraScanner() {
-            const container = document.getElementById('scanner-container');
-            if (!container) return;
-            container.classList.add('active');
-            const video = document.getElementById('scanner-video');
-            if (!video) return;
-            if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-                navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } })
-                    .then(stream => {
-                        scannerStream = stream;
-                        video.srcObject = stream;
-                        video.setAttribute('playsinline', '');
-                        video.play();
-                        setTimeout(() => {
-                            const input = document.getElementById('top-search-input');
-                            if (input) {
-                                const simulatedCodes = ['123456789', '987654321', '111222333'];
-                                const code = simulatedCodes[Math.floor(Math.random() * simulatedCodes.length)];
-                                input.value = code;
-                                triggerSearch();
-                            }
-                            closeCameraScanner();
-                        }, 3000);
-                    })
-                    .catch(err => {
-                        showToast('⚠️ لا يمكن الوصول للكاميرا: ' + err.message, 'error');
-                        closeCameraScanner();
-                    });
+        function loadCamSettings() {
+            try {
+                const saved = safeGetItem(CAM_SETTINGS_KEY, {});
+                camSettings = { ...DEFAULT_CAM_SETTINGS, ...(saved || {}) };
+            } catch (_) {
+                camSettings = { ...DEFAULT_CAM_SETTINGS };
+            }
+            applyCamViewportSize();
+        }
+
+        function applyCamViewportSize() {
+            const vp = document.getElementById('inline-cam-viewport');
+            if (!vp) return;
+            vp.classList.remove('size-sm', 'size-md', 'size-lg');
+            vp.classList.add('size-' + (camSettings.viewportSize || 'md'));
+        }
+
+        function syncCamSettingsUI() {
+            const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = String(v); };
+            const setChk = (id, v) => { const el = document.getElementById(id); if (el) el.checked = Boolean(v); };
+            setVal('cam-setting-action', camSettings.scanAction || 'add_direct');
+            setVal('cam-setting-cooldown', camSettings.cooldownMs || 2000);
+            setVal('cam-setting-size', camSettings.viewportSize || 'md');
+            setVal('cam-setting-facing', camSettings.facingMode || 'environment');
+            setChk('cam-setting-autoclose', camSettings.autoCloseAfterScan);
+            setChk('cam-setting-autopause', camSettings.autoPauseAfterScan);
+            setChk('cam-setting-autoopen', camSettings.autoOpenOnLoad);
+            setChk('cam-setting-beep', camSettings.beepOnScan);
+            setChk('cam-setting-vibrate', camSettings.vibrateOnScan);
+            setChk('cam-setting-addnotfound', camSettings.openAddOnNotFound);
+            setChk('cam-setting-zxing', camSettings.enableZxingFallback);
+        }
+
+        function saveCamSettingsFromUI() {
+            const prevFacing = camSettings.facingMode;
+            const getVal = (id, def) => document.getElementById(id)?.value ?? def;
+            const getChk = (id) => document.getElementById(id)?.checked === true;
+            camSettings.scanAction = getVal('cam-setting-action', 'add_direct');
+            camSettings.cooldownMs = Math.max(500, parseInt(getVal('cam-setting-cooldown', 2000), 10) || 2000);
+            camSettings.viewportSize = getVal('cam-setting-size', 'md');
+            camSettings.facingMode = getVal('cam-setting-facing', 'environment');
+            camSettings.autoCloseAfterScan = getChk('cam-setting-autoclose');
+            camSettings.autoPauseAfterScan = getChk('cam-setting-autopause');
+            camSettings.autoOpenOnLoad = getChk('cam-setting-autoopen');
+            camSettings.beepOnScan = getChk('cam-setting-beep');
+            camSettings.vibrateOnScan = getChk('cam-setting-vibrate');
+            camSettings.openAddOnNotFound = getChk('cam-setting-addnotfound');
+            camSettings.enableZxingFallback = getChk('cam-setting-zxing');
+            safeSetItem(CAM_SETTINGS_KEY, camSettings);
+            applyCamViewportSize();
+            if (inlineCamActive && prevFacing !== camSettings.facingMode) {
+                closeInlineCamera();
+                setTimeout(() => openInlineCamera(), 120);
+            }
+            showToast('✅ تم حفظ إعدادات الكاميرا', 'success', { sound: false });
+        }
+
+        function openCameraSettingsDirectly() {
+            openSettingsModal();
+            setTimeout(() => {
+                document.getElementById('camera-settings-card')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }, 120);
+        }
+
+        function updateCamTopBtnState() {
+            const btn = document.getElementById('btn-camera-scan-top');
+            if (!btn) return;
+            btn.classList.remove('cam-active', 'cam-paused');
+            if (inlineCamActive) {
+                btn.classList.add(inlineCamPaused ? 'cam-paused' : 'cam-active');
+                btn.innerHTML = inlineCamPaused ? '<i class="fas fa-pause"></i>' : '<i class="fas fa-video"></i>';
             } else {
-                showToast('⚠️ الكاميرا غير مدعومة في هذا المتصفح', 'warning');
-                closeCameraScanner();
+                btn.innerHTML = '<i class="fas fa-camera"></i>';
             }
         }
 
-        function closeCameraScanner() {
-            const container = document.getElementById('scanner-container');
-            if (container) container.classList.remove('active');
-            if (scannerStream) {
-                scannerStream.getTracks().forEach(track => track.stop());
-                scannerStream = null;
-            }
-            const video = document.getElementById('scanner-video');
-            if (video) video.srcObject = null;
+        function showInlineCamFeedback(text, isErr = false) {
+            const el = document.getElementById('inline-cam-feedback');
+            if (!el) return;
+            el.textContent = text;
+            el.classList.toggle('err', Boolean(isErr));
+            el.style.display = 'block';
+            if (inlineCamFeedbackTimer) clearTimeout(inlineCamFeedbackTimer);
+            inlineCamFeedbackTimer = setTimeout(() => { el.style.display = 'none'; }, 2400);
         }
+
+        function toggleInlineCamera() {
+            if (inlineCamActive) closeInlineCamera();
+            else openInlineCamera();
+        }
+
+        function toggleInlineCameraPause(forcePause = null) {
+            if (!inlineCamActive) return;
+            inlineCamPaused = forcePause !== null ? Boolean(forcePause) : !inlineCamPaused;
+            const box = document.getElementById('inline-cam-box');
+            const pauseBtn = document.getElementById('btn-cam-pause');
+            const badge = document.getElementById('inline-cam-badge');
+            if (box) box.classList.toggle('paused', inlineCamPaused);
+            if (pauseBtn) {
+                pauseBtn.classList.toggle('btn-cam-paused', inlineCamPaused);
+                pauseBtn.innerHTML = inlineCamPaused
+                    ? '<i class="fas fa-play"></i> استئناف'
+                    : '<i class="fas fa-pause"></i> إيقاف مؤقت';
+            }
+            if (badge && inlineCamPaused) {
+                badge.innerHTML = '<i class="fas fa-pause-circle" style="color:#f59e0b;"></i> متوقفة مؤقتاً';
+            } else if (badge) {
+                badge.innerHTML = '<i class="fas fa-circle" style="color:#22c55e;font-size:0.55rem;"></i> المسح المباشر نشط';
+            }
+            updateCamTopBtnState();
+        }
+
+        async function switchInlineCameraFacing() {
+            camSettings.facingMode = camSettings.facingMode === 'environment' ? 'user' : 'environment';
+            safeSetItem(CAM_SETTINGS_KEY, camSettings);
+            syncCamSettingsUI();
+            if (inlineCamActive) {
+                closeInlineCamera();
+                setTimeout(() => openInlineCamera(), 120);
+            }
+        }
+
+        async function toggleInlineCameraTorch() {
+            if (!inlineCamTrack) return;
+            try {
+                inlineCamTorchOn = !inlineCamTorchOn;
+                await inlineCamTrack.applyConstraints({ advanced: [{ torch: inlineCamTorchOn }] });
+                const btn = document.getElementById('btn-cam-torch');
+                if (btn) {
+                    btn.classList.toggle('btn-cam-torch-on', inlineCamTorchOn);
+                    btn.innerHTML = inlineCamTorchOn ? '<i class="fas fa-bolt"></i> إطفاء' : '<i class="fas fa-bolt"></i> فلاش';
+                }
+            } catch (_) {
+                showToast('⚠️ الفلاش غير مدعوم على هذه الكاميرا', 'warning');
+            }
+        }
+
+        function playCamBeep(ok = true) {
+            if (!camSettings.beepOnScan) return;
+            try {
+                const ctx = getAudioContext();
+                if (!ctx) return;
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.type = ok ? 'sine' : 'sawtooth';
+                osc.frequency.value = ok ? 1050 : 280;
+                gain.gain.value = 0.14;
+                osc.start();
+                setTimeout(() => { try { osc.stop(); } catch (_) {} }, ok ? 95 : 190);
+            } catch (_) {}
+        }
+
+        async function findProductByScannedBarcode(rawCode) {
+            const code = String(rawCode || '').trim();
+            if (!code) return null;
+            if (!productsCache || productsCache.length === 0) {
+                productsCache = await getLocalProducts().catch(() => []);
+            }
+            const low = code.toLowerCase();
+            return productsCache.find(p => {
+                if (String(p.barcode || '').trim().toLowerCase() === low) return true;
+                if (String(p.sku || '').trim().toLowerCase() === low) return true;
+                if (String(p.product_code || '').trim().toLowerCase() === low) return true;
+                if (Array.isArray(p.extra_barcodes) && p.extra_barcodes.some(b => String(b || '').trim().toLowerCase() === low)) return true;
+                return false;
+            }) || null;
+        }
+
+        async function handleCameraDetectedCode(rawCode, engineName = '') {
+            if (inlineCamPaused || !inlineCamActive) return;
+            const code = String(rawCode || '').trim();
+            if (!code) return;
+            const now = Date.now();
+            const cooldown = Math.max(500, Number(camSettings.cooldownMs || 2000));
+            if (code === inlineCamLastCode && (now - inlineCamLastTime) < cooldown) return;
+            inlineCamLastCode = code;
+            inlineCamLastTime = now;
+
+            if (camSettings.vibrateOnScan && navigator.vibrate) {
+                try { navigator.vibrate(65); } catch (_) {}
+            }
+
+            const product = await findProductByScannedBarcode(code);
+            if (!product) {
+                playCamBeep(false);
+                showInlineCamFeedback(`❌ غير مسجل: ${code}`, true);
+                showToast(`❌ الباركود "${code}" غير مسجل في المنتجات`, 'warning', { sound: false });
+                if (camSettings.openAddOnNotFound) {
+                    if (camSettings.autoCloseAfterScan) closeInlineCamera();
+                    else toggleInlineCameraPause(true);
+                    openAddProductModal();
+                    const bcInp = document.getElementById('new-product-barcode');
+                    if (bcInp) bcInp.value = code;
+                }
+                return;
+            }
+
+            playCamBeep(true);
+            const action = camSettings.scanAction || 'add_direct';
+
+            if (action === 'search_only') {
+                const inp = document.getElementById('top-search-input');
+                if (inp) {
+                    inp.value = code;
+                    currentSearch = code;
+                    fetchProducts(code, selectedCategoryId);
+                }
+                showInlineCamFeedback(`🔍 ${product.name}`, false);
+            } else if (action === 'open_modal') {
+                showInlineCamFeedback(`📦 ${product.name}`, false);
+                if (camSettings.autoCloseAfterScan) closeInlineCamera();
+                else toggleInlineCameraPause(true);
+                openAddToCartModal(product.id);
+                return;
+            } else {
+                // إضافة فورية للسلة (أو فتح نافذة المقاس إذا كان طقم)
+                if (Number(product.is_set) === 1) {
+                    showInlineCamFeedback(`📦 اختر المقاس: ${product.name}`, false);
+                    if (camSettings.autoCloseAfterScan) closeInlineCamera();
+                    else toggleInlineCameraPause(true);
+                    openAddToCartModal(product.id);
+                    return;
+                }
+                await quickAddToCart(product.id);
+                showInlineCamFeedback(`✅ تمت الإضافة: ${product.name}`, false);
+            }
+
+            if (camSettings.autoCloseAfterScan) {
+                setTimeout(() => closeInlineCamera(), 250);
+            } else if (camSettings.autoPauseAfterScan) {
+                toggleInlineCameraPause(true);
+            }
+        }
+
+        async function openInlineCamera() {
+            const box = document.getElementById('inline-cam-box');
+            const video = document.getElementById('inline-cam-video');
+            const badge = document.getElementById('inline-cam-badge');
+            const torchBtn = document.getElementById('btn-cam-torch');
+            if (!box || !video) return;
+
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                showToast('⚠️ الكاميرا تتطلب اتصال HTTPS أو تفعيل الموقع الآمن في Chrome', 'error');
+                return;
+            }
+
+            applyCamViewportSize();
+            box.classList.add('active');
+            box.classList.remove('paused');
+            inlineCamPaused = false;
+            inlineCamTorchOn = false;
+            if (badge) badge.innerHTML = '<i class="fas fa-spinner fa-spin"></i> جاري تشغيل الكاميرا...';
+
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({
+                    video: {
+                        facingMode: { ideal: camSettings.facingMode || 'environment' },
+                        width: { ideal: 1280 },
+                        height: { ideal: 720 }
+                    },
+                    audio: false
+                });
+                inlineCamStream = stream;
+                inlineCamTrack = stream.getVideoTracks()[0] || null;
+                inlineCamActive = true;
+                video.srcObject = stream;
+                video.setAttribute('playsinline', '');
+                await video.play();
+
+                // فحص دعم الفلاش
+                try {
+                    const caps = inlineCamTrack?.getCapabilities ? inlineCamTrack.getCapabilities() : null;
+                    if (torchBtn) {
+                        torchBtn.style.display = caps?.torch ? 'inline-flex' : 'none';
+                        torchBtn.classList.remove('btn-cam-torch-on');
+                        torchBtn.innerHTML = '<i class="fas fa-bolt"></i> فلاش';
+                    }
+                } catch (_) {
+                    if (torchBtn) torchBtn.style.display = 'none';
+                }
+
+                const engines = [];
+                const hasNative = 'BarcodeDetector' in window;
+
+                // المحرك 1: BarcodeDetector الأصلي (أسرع محرك في Chrome أندرويد)
+                if (hasNative) {
+                    engines.push('Native');
+                    let formats = ['ean_13', 'ean_8', 'code_128', 'code_39', 'upc_a', 'upc_e', 'qr_code', 'itf', 'codabar'];
+                    try {
+                        const supported = await window.BarcodeDetector.getSupportedFormats();
+                        if (Array.isArray(supported) && supported.length) formats = supported;
+                    } catch (_) {}
+                    const detector = new window.BarcodeDetector({ formats });
+                    inlineCamDetectorTimer = setInterval(async () => {
+                        if (!inlineCamActive || inlineCamPaused || video.readyState < 2) return;
+                        try {
+                            const codes = await detector.detect(video);
+                            if (codes && codes.length > 0 && codes[0].rawValue) {
+                                await handleCameraDetectedCode(codes[0].rawValue, 'BarcodeDetector');
+                            }
+                        } catch (_) {}
+                    }, 180);
+                }
+
+                // المحرك 2 الاحتياطي: ZXing لتحسين القراءة ودعم جميع المتصفحات
+                if (camSettings.enableZxingFallback && window.ZXing && window.ZXing.BrowserMultiFormatReader) {
+                    try {
+                        engines.push('ZXing');
+                        const hints = new Map();
+                        if (window.ZXing.DecodeHintType && window.ZXing.DecodeHintType.TRY_HARDER) {
+                            hints.set(window.ZXing.DecodeHintType.TRY_HARDER, true);
+                        }
+                        inlineCamZxingReader = new window.ZXing.BrowserMultiFormatReader(hints);
+                        if (!inlineCamZxingCanvas) inlineCamZxingCanvas = document.createElement('canvas');
+                        const intervalMs = hasNative ? 650 : 280;
+                        let zxingBusy = false;
+                        inlineCamZxingTimer = setInterval(async () => {
+                            if (zxingBusy || !inlineCamActive || inlineCamPaused || video.readyState < 2 || !video.videoWidth) return;
+                            zxingBusy = true;
+                            try {
+                                const w = Math.min(720, video.videoWidth);
+                                const h = Math.round((video.videoHeight / video.videoWidth) * w);
+                                inlineCamZxingCanvas.width = w;
+                                inlineCamZxingCanvas.height = h;
+                                const ctx = inlineCamZxingCanvas.getContext('2d');
+                                ctx.drawImage(video, 0, 0, w, h);
+                                const dataUrl = inlineCamZxingCanvas.toDataURL('image/jpeg', 0.8);
+                                const res = await inlineCamZxingReader.decodeFromImageUrl(dataUrl);
+                                if (res && res.getText && res.getText()) {
+                                    await handleCameraDetectedCode(res.getText(), 'ZXing');
+                                }
+                            } catch (_) {
+                                // لا يوجد باركود في هذا الإطار
+                            } finally {
+                                zxingBusy = false;
+                            }
+                        }, intervalMs);
+                    } catch (_) {}
+                }
+
+                if (badge) {
+                    badge.innerHTML = `<i class="fas fa-circle" style="color:#22c55e;font-size:0.55rem;"></i> المسح نشط (${engines.join(' + ') || 'كاميرا'})`;
+                }
+                const pauseBtn = document.getElementById('btn-cam-pause');
+                if (pauseBtn) {
+                    pauseBtn.classList.remove('btn-cam-paused');
+                    pauseBtn.innerHTML = '<i class="fas fa-pause"></i> إيقاف مؤقت';
+                }
+                updateCamTopBtnState();
+            } catch (err) {
+                closeInlineCamera();
+                showToast('⚠️ تعذر تشغيل الكاميرا: ' + (err.message || 'تحقق من الأذونات'), 'error');
+            }
+        }
+
+        function closeInlineCamera() {
+            inlineCamActive = false;
+            inlineCamPaused = false;
+            inlineCamTorchOn = false;
+            if (inlineCamDetectorTimer) { clearInterval(inlineCamDetectorTimer); inlineCamDetectorTimer = null; }
+            if (inlineCamZxingTimer) { clearInterval(inlineCamZxingTimer); inlineCamZxingTimer = null; }
+            if (inlineCamZxingReader) { try { inlineCamZxingReader.reset(); } catch (_) {} inlineCamZxingReader = null; }
+            if (inlineCamStream) {
+                inlineCamStream.getTracks().forEach(t => { try { t.stop(); } catch (_) {} });
+                inlineCamStream = null;
+                inlineCamTrack = null;
+            }
+            const video = document.getElementById('inline-cam-video');
+            if (video) video.srcObject = null;
+            const box = document.getElementById('inline-cam-box');
+            if (box) { box.classList.remove('active', 'paused'); }
+            updateCamTopBtnState();
+        }
+
+        // توافق مع أي استدعاء قديم
+        function openCameraScanner() { openInlineCamera(); }
+        function closeCameraScanner() { closeInlineCamera(); }
 
         async function fetchCustomersList() {
             if (!navigator.onLine) {
@@ -7241,6 +7872,7 @@
             try {
                 if (checkAndClearOnVersionChange()) return;
                 loadDarkModePreference();
+                loadCamSettings();
                 loadCurrentUser();
                 updateOnlineStatus();
                 updateServerBadgeUi();
@@ -7300,6 +7932,7 @@
 }
                 if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission();
                 setAppLoaderState('ready');
+                if (camSettings.autoOpenOnLoad) setTimeout(() => openInlineCamera(), 300);
             } catch (error) {
                 console.error('فشل تجهيز التطبيق:', error);
                 setAppLoaderState('error', error.message || 'حدث عطل غير متوقع أثناء تحميل التطبيق.');
