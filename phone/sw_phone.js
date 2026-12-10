@@ -10,7 +10,7 @@ try {
   }
 }
 
-const CACHE_NAME = 'pos-phone-shell-v22-isolate-drivers-pwa';
+const CACHE_NAME = 'pos-phone-shell-v23-products-ph';
 
 // قائمة الملفات الثابتة لضمان العمل بدون اتصال (تشمل صفحات الجوال)
 const STATIC_FILES = [
@@ -20,6 +20,7 @@ const STATIC_FILES = [
   '/phone/index.html',
   '/phone/manifest.json',
   '/phone/prep.html',
+  '/phone/products_ph.html',
   '/phone-nav.js',
   '/phone/sw_phone.js',
   '/api-client.js',
@@ -70,7 +71,7 @@ self.addEventListener('fetch', event => {
   }
 
   // 1.5. استثناء خاص لـ api-client.js و login-helper.js: استراتيجية Network-First دائماً
-  if (url.pathname.includes('api-client.js') || url.pathname.includes('login-helper.js')) {
+  if (url.pathname.includes('api-client.js') || url.pathname.includes('login-helper.js') || url.pathname.includes('phone-nav.js')) {
     event.respondWith(
       fetch(request)
         .then(response => {
