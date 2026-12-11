@@ -4380,8 +4380,9 @@
                     const normName = normalizeArabic(p.name || '');
                     const barcode = (p.barcode || '').toLowerCase();
                     const sku = (p.sku || '').toLowerCase();
-                    const extraBc = Array.isArray(p.extra_barcodes) ? p.extra_barcodes.join(' ').toLowerCase() : '';
-                    return normName.includes(normSearch) || barcode.includes(rawSearch) || sku.includes(rawSearch) || extraBc.includes(rawSearch);
+                    const productCode = (p.product_code || '').toLowerCase();
+                    const extraBc = Array.isArray(p.extra_barcodes) ? p.extra_barcodes.join(' ').toLowerCase() : String(p.extra_barcodes_text || '').toLowerCase();
+                    return normName.includes(normSearch) || barcode.includes(rawSearch) || sku.includes(rawSearch) || productCode.includes(rawSearch) || extraBc.includes(rawSearch);
                 });
                 if (selectedCategoryId) {
                     const catFiltered = filtered.filter(p => p.category_id == selectedCategoryId);
@@ -4694,6 +4695,7 @@
                 if (String(p.sku || '').trim().toLowerCase() === low) return true;
                 if (String(p.product_code || '').trim().toLowerCase() === low) return true;
                 if (Array.isArray(p.extra_barcodes) && p.extra_barcodes.some(b => String(b || '').trim().toLowerCase() === low)) return true;
+                if (p.extra_barcodes_text && String(p.extra_barcodes_text).split(',').some(b => b.trim().toLowerCase() === low)) return true;
                 return false;
             }) || null;
         }
