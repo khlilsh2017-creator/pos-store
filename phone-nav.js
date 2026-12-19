@@ -76,6 +76,15 @@
               iconBg: '#fef3c7',
               iconColor: '#d97706',
               url: '/phone/prep.html'
+            },
+            {
+              id: 'products',
+              title: 'إدارة المنتجات والعروض',
+              sub: 'إضافة وتعديل المنتجات والمخزون والعروض',
+              icon: 'fa-boxes-stacked',
+              iconBg: '#e0f2fe',
+              iconColor: '#0284c7',
+              url: '/phone/products_ph.html'
             }
           ]
         },
@@ -142,6 +151,7 @@
       if (p.includes('add_order_ph')) return 'add_order';
       if (p.includes('orders.html') || p.endsWith('/orders')) return 'orders';
       if (p.includes('prep.html') || p.endsWith('/prep')) return 'prep';
+      if (p.includes('products_ph')) return 'products';
       if (p.includes('drivers') || p.includes('driver')) {
         if (p.includes('/driver/')) return 'driver_app';
         return 'drivers';
@@ -712,7 +722,19 @@
       if (window.LoginHelper && typeof window.LoginHelper.openSettingsModal === 'function') {
         window.LoginHelper.openSettingsModal();
       } else {
-        alert('إعدادات الخادم متاحة عبر زر الترس ⚙️ في الصفحة الرئيسية');
+        const s = document.createElement('script');
+        s.src = '/login-helper.js?v=1.0.1';
+        s.onload = () => {
+          if (window.LoginHelper && typeof window.LoginHelper.openSettingsModal === 'function') {
+            window.LoginHelper.openSettingsModal();
+          } else {
+            alert('إعدادات الخادم متاحة عبر زر الترس ⚙️ في الصفحة الرئيسية');
+          }
+        };
+        s.onerror = () => {
+          alert('إعدادات الخادم متاحة عبر زر الترس ⚙️ في الصفحة الرئيسية');
+        };
+        document.head.appendChild(s);
       }
     },
 

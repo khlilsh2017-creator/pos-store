@@ -2708,7 +2708,7 @@ function renderOrders(orders) {
         let formattedDate = 'تاريخ غير محدد';
         const dateObj = parseOrderDate(order);
         if (dateObj) {
-            formattedDate = dateObj.toLocaleString('ar-SA', {
+            formattedDate = dateObj.toLocaleString('ar-YE-u-ca-gregory-nu-latn', {
                 year: 'numeric', month: '2-digit', day: '2-digit',
                 hour: '2-digit', minute: '2-digit', hour12: true
             });
@@ -2844,7 +2844,7 @@ function renderOrders(orders) {
                     rowModClass = 'row-mod-decreased';
                 }
             }
-            itemsHtml += `<tr class="${rowModClass}"><td>${item.product_name || item.product_id} ${itemModTag}</td><td>${item.quantity}</td><td>${item.unit_price}</td><td>${item.line_total}</td><td>${noteCell}</td></tr>`;
+            itemsHtml += `<tr class="${rowModClass}"><td>${item.product_name || item.product_id}${item.variant_label ? ` <span style="display:inline-block;padding:1px 6px;border-radius:6px;background:rgba(37,99,235,0.12);color:#1d4ed8;font-size:0.76em;font-weight:700;">${String(item.variant_label).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;')}</span>` : ''} ${itemModTag}</td><td>${item.quantity}</td><td>${item.unit_price}</td><td>${item.line_total}</td><td>${noteCell}</td></tr>`;
         });
 
         let moreItemsRowHtml = '';
@@ -3042,7 +3042,7 @@ function renderOrders(orders) {
             let formattedDate = 'غير محدد';
             const dateObj = parseOrderDate(order);
             if (dateObj) {
-                formattedDate = dateObj.toLocaleString('ar-SA', {
+                formattedDate = dateObj.toLocaleString('ar-YE-u-ca-gregory-nu-latn', {
                     year: 'numeric', month: '2-digit', day: '2-digit',
                     hour: '2-digit', minute: '2-digit', hour12: true
                 });
@@ -3158,7 +3158,7 @@ function renderOrders(orders) {
                                     ${isPrep ? '✓' : ''}
                                 </button>
                             </td>
-                            <td class="item-name-cell" style="padding:8px; border-bottom:1px solid var(--border); font-weight:600;">${item.product_name || item.product_id} ${itemModTag}</td>
+                            <td class="item-name-cell" style="padding:8px; border-bottom:1px solid var(--border); font-weight:600;">${item.product_name || item.product_id}${item.variant_label ? ` <span style="display:inline-block;padding:1px 6px;border-radius:6px;background:rgba(37,99,235,0.12);color:#1d4ed8;font-size:0.76em;font-weight:700;">${String(item.variant_label).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;')}</span>` : ''} ${itemModTag}</td>
                             <td style="padding:8px; text-align:center; border-bottom:1px solid var(--border);">${item.quantity}</td>
                             <td style="padding:8px; text-align:center; border-bottom:1px solid var(--border);">${parseFloat(item.unit_price || 0).toFixed(2)}</td>
                             <td style="padding:8px; text-align:center; border-bottom:1px solid var(--border); font-weight:700;">${parseFloat(item.line_total || 0).toFixed(2)}</td>
@@ -3400,7 +3400,7 @@ function renderOrders(orders) {
 
                 let itemsHtml = '';
                 items.forEach(item => {
-                    itemsHtml += `<tr><td>${item.product_name || item.product_id}</td><td>${item.quantity}</td><td>${item.unit_price}</td><td>${item.line_total}</td></tr>`;
+                    itemsHtml += `<tr><td>${item.product_name || item.product_id}${item.variant_label ? ` (${String(item.variant_label).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;')})` : ''}</td><td>${item.quantity}</td><td>${item.unit_price}</td><td>${item.line_total}</td></tr>`;
                 });
 
                 html += `
@@ -4950,7 +4950,7 @@ function renderOrders(orders) {
                 let formattedDate = 'غير محدد';
                 const dateObj = parseOrderDate(order);
                 if (dateObj) {
-                    formattedDate = dateObj.toLocaleString('ar-SA', {
+                    formattedDate = dateObj.toLocaleString('ar-YE-u-ca-gregory-nu-latn', {
                         year: 'numeric', month: '2-digit', day: '2-digit',
                         hour: '2-digit', minute: '2-digit', hour12: true
                     });
@@ -5065,7 +5065,7 @@ function renderOrders(orders) {
                             rowClass = 'row-mod-decreased';
                         }
                     }
-                    itemsPreviewHtml += `<tr class="${rowClass}"><td>${it.product_name || it.product_id} ${itModTag}</td><td>${it.quantity}</td><td>${it.unit_price}</td><td>${it.line_total}</td><td>${nCell}</td></tr>`;
+                    itemsPreviewHtml += `<tr class="${rowClass}"><td>${it.product_name || it.product_id}${it.variant_label ? ` <span style="display:inline-block;padding:1px 6px;border-radius:6px;background:rgba(37,99,235,0.12);color:#1d4ed8;font-size:0.76em;font-weight:700;">${String(it.variant_label).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;')}</span>` : ''} ${itModTag}</td><td>${it.quantity}</td><td>${it.unit_price}</td><td>${it.line_total}</td><td>${nCell}</td></tr>`;
                 });
 
                 let moreRow = !showAll ? `
