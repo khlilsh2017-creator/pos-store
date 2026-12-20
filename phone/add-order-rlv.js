@@ -62,15 +62,9 @@
     const drv = document.getElementById('driverSelect');
     if (drv?.parentElement) uniqueBoxes.add(drv.parentElement);
     const fee = document.getElementById('deliveryFee');
-    if (fee) {
-      const feeRow = fee.closest('div[style*="background:var(--bg)"]') || fee.parentElement;
-      if (feeRow) uniqueBoxes.add(feeRow);
-    }
+    if (fee?.parentElement?.parentElement) uniqueBoxes.add(fee.parentElement.parentElement);
     const feePay = document.getElementById('deliveryFeePayment');
-    if (feePay) {
-      const feeRow = feePay.closest('div[style*="background:var(--bg)"]') || feePay.parentElement;
-      if (feeRow) uniqueBoxes.add(feeRow);
-    }
+    if (feePay?.parentElement?.parentElement) uniqueBoxes.add(feePay.parentElement.parentElement);
     const quickBtn = document.querySelector('button[onclick*="quickOrder"], #btn-phone-quick-order');
     if (quickBtn) uniqueBoxes.add(quickBtn);
 
