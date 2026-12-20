@@ -56,33 +56,41 @@
 
   // إخفاء / إظهار أقسام التوصيل غير الضرورية في وضع الحجز حتى لا يلتبس الأمر على الموظف
   function toggleDeliveryOnlyControls(hideForReservation) {
-    const idsToToggle = [
-      'payment-method',
-      'driverSelect',
-      'deliveryFee',
-      'deliveryFeePayment'
-    ];
-    for (const id of idsToToggle) {
-      const el = document.getElementById(id);
-      if (!el) continue;
-      // نصل لأقرب حاوية قسم مناسبة دون إخفاء كامل العمود
-      let box = el.closest('div[style*="background:var(--bg)"]') || el.closest('.form-group') || el.parentElement;
-      if (id === 'payment-method') {
-        box = el.parentElement;
-        // أخفِ أيضاً حاويات المحفظة/المختلط/العملة التابعة لطلب التوصيل عند وضع الحجز
-        ['cash-currency-group', 'wallet-selection', 'mixed-payment'].forEach(subId => {
-          const sub = document.getElementById(subId);
-          if (!sub) return;
-          if (hideForReservation) {
-            if (sub.dataset.rlvOrigDisp === undefined) sub.dataset.rlvOrigDisp = sub.style.display || '';
-            sub.style.display = 'none';
-          } else if (sub.dataset.rlvOrigDisp !== undefined) {
-            sub.style.display = sub.dataset.rlvOrigDisp;
-            delete sub.dataset.rlvOrigDisp;
-          }
-        });
+    const uniqueBoxes = new Set();
+    const pm = document.getElementById('payment-method');
+    if (pm?.parentElement) uniqueBoxes.add(pm.parentElement);
+    const drv = document.getElementById('driverSelect');
+    if (drv?.parentElement) uniqueBoxes.add(drv.parentElement);
+    const fee = document.getElementById('deliveryFee');
+    if (fee) {
+      const feeRow = fee.closest('div[style*="background:var(--bg)"]') || fee.parentElement;
+      if (feeRow) uniqueBoxes.add(feeRow);
+    }
+    const feePay = document.getElementById('deliveryFeePayment');
+    if (feePay) {
+      const feeRow = feePay.closest('div[style*="background:var(--bg)"]') || feePay.parentElement;
+      if (feeRow) uniqueBoxes.add(feeRow);
+    }
+    const quickBtn = document.querySelector('button[onclick*="quickOrder"], #btn-phone-quick-order');
+    if (quickBtn) uniqueBoxes.add(quickBtn);
+
+    ['cash-currency-group', 'wallet-selection', 'mixed-payment'].forEach(subId => {
+      const sub = document.getElementById(subId);
+      if (!sub) return;
+      if (hideForReservation) {
+        if (sub.dataset.rlvHidden !== '1') {
+          sub.dataset.rlvOrigDisp = sub.style.display || '';
+          sub.dataset.rlvHidden = '1';
+        }
+        sub.style.display = 'none';
+      } else if (sub.dataset.rlvHidden === '1') {
+        sub.style.display = sub.dataset.rlvOrigDisp || '';
+        delete sub.dataset.rlvHidden;
+        delete sub.dataset.rlvOrigDisp;
       }
-      if (!box) continue;
+    });
+
+    for (const box of uniqueBoxes) {
       if (hideForReservation) {
         if (box.dataset.rlvHidden !== '1') {
           box.dataset.rlvOrigDisp = box.style.display || '';
@@ -93,22 +101,6 @@
         box.style.display = box.dataset.rlvOrigDisp || '';
         delete box.dataset.rlvHidden;
         delete box.dataset.rlvOrigDisp;
-      }
-    }
-
-    // إخفاء زر «طلب سريع» عند وضع الحجز
-    const quickBtn = document.querySelector('button[onclick*="quickOrder"], #btn-phone-quick-order');
-    if (quickBtn) {
-      if (hideForReservation) {
-        if (quickBtn.dataset.rlvHidden !== '1') {
-          quickBtn.dataset.rlvOrigDisp = quickBtn.style.display || '';
-          quickBtn.dataset.rlvHidden = '1';
-        }
-        quickBtn.style.display = 'none';
-      } else if (quickBtn.dataset.rlvHidden === '1') {
-        quickBtn.style.display = quickBtn.dataset.rlvOrigDisp || '';
-        delete quickBtn.dataset.rlvHidden;
-        delete quickBtn.dataset.rlvOrigDisp;
       }
     }
   }
