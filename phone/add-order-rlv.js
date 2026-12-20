@@ -1,20 +1,25 @@
 // =============================================================================
-// add-order-rlv.js
-// توسعة مرنة لصفحة add_order.html:
-//   - تبديل سلس: [طلب توصيل] / [حجز منتج للمسوّقين والعملاء]
-//   - شريط مباشر يعرض (رصيد العربون + نقاط الولاء + نسبة النقاط لكل طلب + استبدال النقاط + خصم عربون)
+// add-order-rlv.js (v2 — Top Mode Switcher + Reservation Deposit Payment Selector)
+// توسعة مرنة لصفحة add_order.html و add_order_ph.html:
+//   - شريط تبديل بارز في أعلى الصفحة: [طلب توصيل] / [حجز منتج للمسوّقين والعملاء]
+//   - عند اختيار «حجز منتج»: تُخفى إعدادات التوصيل غير الضرورية (المندوب، رسوم التوصيل،
+//     وطريقة دفع طلب التوصيل) وتظهر بدلاً منها إعدادات الحجز ودفع العربون:
+//       (بدون عربون | نقداً إلى الصندوق | دفع مسبق عبر محفظة إلكترونية مع اختيار المحفظة والمرجع)
+//   - عند اختيار «طلب توصيل»: تظهر حقول النقاط لكل طلب + استبدال النقاط + خصم عربون متاح
 //   - تحذير تجاوز سقف الحجز (409 LIMIT_EXCEEDED) مع خيار المتابعة override
 //   - تعبئة تلقائية من ?reservation_id=... أو ?phone=... أو ?mode=reservation
 // =============================================================================
 (function () {
   let _mode = 'order'; // 'order' | 'reservation'
+  let _depMethod = 'none'; // 'none' | 'cash' | 'wallet'
   let _rsvIdConverting = null;
   let _settings = { loyalty_enabled: true, loyalty_default_rate: 5, loyalty_point_value: 1, reservation_default_hours: 48 };
   let _custInfo = null;
+  let _wallets = [];
 
   function apiBase() {
     if (window.POSApiClient?.getBaseUrl) return window.POSApiClient.getBaseUrl();
-    return (typeof API !== 'undefined' && API) ? API : (window.POS_CONFIG?.apiBase || 'https://api.ibnalmukhtar.com');
+    return (typeof API !== 'undefined' && API) ? API : (window.POS_CONFIG?.apiBase || '');
   }
   function authHdr(json = false) {
     const t = (typeof token !== 'undefined' && token) ? token : (localStorage.getItem('token') || '');
@@ -26,71 +31,242 @@
   function money(v) { return (Number(v) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
   function toast(msg, type = 'info') { if (typeof showToast === 'function') showToast(msg, type); else alert(msg); }
 
-  async function loadSettings() {
+  async function loadSettingsAndWallets() {
     try {
-      const r = await fetch(`${apiBase()}/settings/loyalty`, { headers: authHdr() });
-      if (r.ok) { const d = await r.json(); if (d.settings) _settings = d.settings; }
+      const [sRes, wRes] = await Promise.all([
+        fetch(`${apiBase()}/settings/loyalty`, { headers: authHdr() }).catch(() => null),
+        fetch(`${apiBase()}/wallets`, { headers: authHdr() }).catch(() => null)
+      ]);
+      if (sRes?.ok) {
+        const d = await sRes.json();
+        if (d.settings) _settings = d.settings;
+      }
+      if (wRes?.ok) {
+        const wd = await wRes.json();
+        _wallets = Array.isArray(wd) ? wd : (wd.wallets || []);
+      }
     } catch (_) {}
   }
 
-  function injectPanel() {
+  function buildWalletOptionsHtml() {
+    if (!_wallets.length) return '<option value="">— لا توجد محافظ متاحة —</option>';
+    return '<option value="">— اختر المحفظة —</option>' +
+      _wallets.map(w => `<option value="${Number(w.id)}">${esc(w.name || w.title || ('محفظة #' + w.id))}</option>`).join('');
+  }
+
+  // إخفاء / إظهار أقسام التوصيل غير الضرورية في وضع الحجز حتى لا يلتبس الأمر على الموظف
+  function toggleDeliveryOnlyControls(hideForReservation) {
+    const idsToToggle = [
+      'payment-method',
+      'driverSelect',
+      'deliveryFee',
+      'deliveryFeePayment'
+    ];
+    for (const id of idsToToggle) {
+      const el = document.getElementById(id);
+      if (!el) continue;
+      // نصل لأقرب حاوية قسم مناسبة دون إخفاء كامل العمود
+      let box = el.closest('div[style*="background:var(--bg)"]') || el.closest('.form-group') || el.parentElement;
+      if (id === 'payment-method') {
+        box = el.parentElement;
+        // أخفِ أيضاً حاويات المحفظة/المختلط/العملة التابعة لطلب التوصيل عند وضع الحجز
+        ['cash-currency-group', 'wallet-selection', 'mixed-payment'].forEach(subId => {
+          const sub = document.getElementById(subId);
+          if (!sub) return;
+          if (hideForReservation) {
+            if (sub.dataset.rlvOrigDisp === undefined) sub.dataset.rlvOrigDisp = sub.style.display || '';
+            sub.style.display = 'none';
+          } else if (sub.dataset.rlvOrigDisp !== undefined) {
+            sub.style.display = sub.dataset.rlvOrigDisp;
+            delete sub.dataset.rlvOrigDisp;
+          }
+        });
+      }
+      if (!box) continue;
+      if (hideForReservation) {
+        if (box.dataset.rlvHidden !== '1') {
+          box.dataset.rlvOrigDisp = box.style.display || '';
+          box.dataset.rlvHidden = '1';
+        }
+        box.style.display = 'none';
+      } else if (box.dataset.rlvHidden === '1') {
+        box.style.display = box.dataset.rlvOrigDisp || '';
+        delete box.dataset.rlvHidden;
+        delete box.dataset.rlvOrigDisp;
+      }
+    }
+
+    // إخفاء زر «طلب سريع» عند وضع الحجز
+    const quickBtn = document.querySelector('button[onclick*="quickOrder"], #btn-phone-quick-order');
+    if (quickBtn) {
+      if (hideForReservation) {
+        if (quickBtn.dataset.rlvHidden !== '1') {
+          quickBtn.dataset.rlvOrigDisp = quickBtn.style.display || '';
+          quickBtn.dataset.rlvHidden = '1';
+        }
+        quickBtn.style.display = 'none';
+      } else if (quickBtn.dataset.rlvHidden === '1') {
+        quickBtn.style.display = quickBtn.dataset.rlvOrigDisp || '';
+        delete quickBtn.dataset.rlvHidden;
+        delete quickBtn.dataset.rlvOrigDisp;
+      }
+    }
+  }
+
+  // 1. شريط التبديل البارز في أعلى الصفحة
+  function injectTopSwitcher() {
+    if (document.getElementById('rlvTopBar')) return;
+    const header = document.querySelector('.page-header') || document.querySelector('main > div') || document.body.firstElementChild;
+    if (!header || !header.parentElement) return;
+
+    const bar = document.createElement('div');
+    bar.id = 'rlvTopBar';
+    bar.style.cssText = 'display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;background:var(--card-bg,var(--surface,#fff));border:1.5px solid var(--border,#cbd5e1);border-radius:12px;padding:10px 14px;margin:0 0 12px 0;box-shadow:0 2px 8px rgba(15,23,42,0.06);';
+    bar.innerHTML = `
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <span style="font-size:0.84rem;font-weight:800;opacity:0.85;">نوع العملية:</span>
+        <button type="button" id="rlvModeOrder" class="btn btn-primary btn-sm" onclick="setRlvMode('order')" style="font-weight:700;padding:7px 14px;">
+          <i class="fas fa-truck"></i> طلب توصيل
+        </button>
+        <button type="button" id="rlvModeRsv" class="btn btn-outline btn-sm" onclick="setRlvMode('reservation')" style="font-weight:700;padding:7px 14px;">
+          <i class="fas fa-bookmark"></i> حجز منتج (مسوّق / عميل)
+        </button>
+      </div>
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+        <span id="rlvModeHint" style="font-size:0.78rem;color:var(--muted,#64748b);font-weight:600;">وضع الطلب العادي: مع توصيل ونقاط ولاء</span>
+        <span id="rlvCustBadge" style="font-size:0.8rem;font-weight:800;color:#7c3aed;"></span>
+      </div>
+    `;
+    header.parentElement.insertBefore(bar, header.nextSibling);
+  }
+
+  // 2. لوحة إعدادات الحجز ودفع العربون / إعدادات النقاط (داخل منطقة الدفع والحفظ)
+  function injectCheckoutPanel() {
     if (document.getElementById('rlvOrderPanel')) return;
     const submitBtn = document.querySelector('button[onclick*="submitOrder"]');
-    const anchor = submitBtn ? submitBtn.closest('.card, .summary-card, .checkout-section, div[style*="padding"]') || submitBtn.parentElement : document.querySelector('main');
+    const btnGroup = submitBtn ? (submitBtn.closest('.btn-group') || submitBtn.parentElement) : null;
+    const anchor = btnGroup || document.querySelector('main');
     if (!anchor || !anchor.parentElement) return;
 
     const panel = document.createElement('div');
     panel.id = 'rlvOrderPanel';
     panel.style.cssText = 'background:var(--card-bg,var(--surface,#fff));border:1.5px solid var(--border,#cbd5e1);border-radius:12px;padding:12px;margin:10px 0;';
     panel.innerHTML = `
-      <div style="display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap;align-items:center;justify-content:space-between;">
-        <div style="display:flex;gap:6px;">
-          <button type="button" id="rlvModeOrder" class="btn btn-primary btn-sm" onclick="setRlvMode('order')"><i class="fas fa-truck"></i> طلب توصيل</button>
-          <button type="button" id="rlvModeRsv" class="btn btn-outline btn-sm" onclick="setRlvMode('reservation')"><i class="fas fa-bookmark"></i> حجز منتج</button>
-        </div>
-        <span id="rlvCustBadge" style="font-size:0.78rem;font-weight:700;color:#7c3aed;"></span>
-      </div>
-
       <div id="rlvConvertingBanner" style="display:none;background:#eff6ff;border:1px solid #93c5fd;color:#1e40af;border-radius:8px;padding:8px 10px;font-size:0.82rem;margin-bottom:10px;"></div>
 
-      <div id="rlvOrderExtras" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;">
-        <div>
-          <label style="font-size:0.76rem;font-weight:700;display:block;margin-bottom:3px;">نسبة النقاط % لهذا الطلب</label>
-          <input type="number" step="0.1" min="0" max="100" id="rlvPointsRate" placeholder="افتراضي (${_settings.loyalty_default_rate}%)" style="width:100%;padding:6px 8px;border-radius:8px;border:1px solid var(--border,#cbd5e1);background:var(--input-bg,transparent);color:inherit;" />
+      <!-- خيارات طلب التوصيل العادي (النقاط والعربون) -->
+      <div id="rlvOrderExtras">
+        <div style="font-size:0.8rem;font-weight:800;margin-bottom:8px;color:#7c3aed;">
+          <i class="fas fa-star"></i> نقاط الولاء وتطبيق العربون للطلب
         </div>
-        <div>
-          <label style="font-size:0.76rem;font-weight:700;display:block;margin-bottom:3px;">أو نقاط ثابتة للطلبية</label>
-          <input type="number" step="1" min="0" id="rlvPointsFixed" placeholder="اختياري" style="width:100%;padding:6px 8px;border-radius:8px;border:1px solid var(--border,#cbd5e1);background:var(--input-bg,transparent);color:inherit;" />
-        </div>
-        <div>
-          <label style="font-size:0.76rem;font-weight:700;display:block;margin-bottom:3px;">استبدال نقاط كخصم</label>
-          <input type="number" step="1" min="0" id="rlvRedeemPoints" placeholder="0" style="width:100%;padding:6px 8px;border-radius:8px;border:1px solid var(--border,#cbd5e1);background:var(--input-bg,transparent);color:inherit;" />
-        </div>
-        <div>
-          <label style="font-size:0.76rem;font-weight:700;display:block;margin-bottom:3px;">تطبيق عربون متاح (ريال)</label>
-          <input type="number" step="0.01" min="0" id="rlvApplyDeposit" placeholder="0.00" style="width:100%;padding:6px 8px;border-radius:8px;border:1px solid var(--border,#cbd5e1);background:var(--input-bg,transparent);color:inherit;" />
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:8px;">
+          <div>
+            <label style="font-size:0.74rem;font-weight:700;display:block;margin-bottom:3px;">نسبة النقاط % لهذا الطلب</label>
+            <input type="number" step="0.1" min="0" max="100" id="rlvPointsRate" placeholder="افتراضي (${_settings.loyalty_default_rate}%)" class="input-field input-field-sm" style="width:100%;" />
+          </div>
+          <div>
+            <label style="font-size:0.74rem;font-weight:700;display:block;margin-bottom:3px;">أو نقاط ثابتة للطلبية</label>
+            <input type="number" step="1" min="0" id="rlvPointsFixed" placeholder="اختياري" class="input-field input-field-sm" style="width:100%;" />
+          </div>
+          <div>
+            <label style="font-size:0.74rem;font-weight:700;display:block;margin-bottom:3px;">استبدال نقاط كخصم</label>
+            <input type="number" step="1" min="0" id="rlvRedeemPoints" placeholder="0" class="input-field input-field-sm" style="width:100%;" />
+          </div>
+          <div>
+            <label style="font-size:0.74rem;font-weight:700;display:block;margin-bottom:3px;">تطبيق عربون متاح (ريال)</label>
+            <input type="number" step="0.01" min="0" id="rlvApplyDeposit" placeholder="0.00" class="input-field input-field-sm" style="width:100%;" />
+          </div>
         </div>
       </div>
 
-      <div id="rlvRsvExtras" style="display:none;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;align-items:end;">
-        <div>
-          <label style="font-size:0.76rem;font-weight:700;display:block;margin-bottom:3px;">عربون الحجز (اختياري)</label>
-          <input type="number" step="0.01" min="0" id="rlvRsvDeposit" placeholder="0 (بدون عربون)" style="width:100%;padding:6px 8px;border-radius:8px;border:1px solid var(--border,#cbd5e1);background:var(--input-bg,transparent);color:inherit;" />
+      <!-- خيارات وضع الحجز (دفع العربون: بدون / نقداً / محفظة إلكترونية) -->
+      <div id="rlvRsvExtras" style="display:none;">
+        <div style="font-size:0.86rem;font-weight:800;margin-bottom:8px;color:#d97706;">
+          <i class="fas fa-bookmark"></i> إعدادات الحجز وطريقة دفع العربون
         </div>
-        <div>
-          <label style="font-size:0.76rem;font-weight:700;display:block;margin-bottom:3px;">المدة بالساعات (فارغ = مفتوح)</label>
-          <input type="number" step="1" min="0" id="rlvRsvHours" value="${_settings.reservation_default_hours ?? 48}" style="width:100%;padding:6px 8px;border-radius:8px;border:1px solid var(--border,#cbd5e1);background:var(--input-bg,transparent);color:inherit;" />
+
+        <div style="margin-bottom:10px;">
+          <label style="font-size:0.76rem;font-weight:700;display:block;margin-bottom:5px;">طريقة دفع العربون للحجز:</label>
+          <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;">
+            <button type="button" id="rlvDepBtnNone" class="btn btn-primary btn-sm" onclick="setRlvDepositMethod('none')" style="font-weight:700;font-size:0.78rem;padding:7px 4px;">
+              بدون عربون
+            </button>
+            <button type="button" id="rlvDepBtnCash" class="btn btn-outline btn-sm" onclick="setRlvDepositMethod('cash')" style="font-weight:700;font-size:0.78rem;padding:7px 4px;">
+              💵 نقداً (الصندوق)
+            </button>
+            <button type="button" id="rlvDepBtnWallet" class="btn btn-outline btn-sm" onclick="setRlvDepositMethod('wallet')" style="font-weight:700;font-size:0.78rem;padding:7px 4px;">
+              💳 محفظة (مسبق)
+            </button>
+          </div>
         </div>
-        <label style="display:flex;align-items:center;gap:6px;font-size:0.8rem;font-weight:700;cursor:pointer;">
-          <input type="checkbox" id="rlvRsvAppend" checked /> إضافة لحجز المسوّق المفتوح
-        </label>
-        <label style="display:flex;align-items:center;gap:6px;font-size:0.8rem;font-weight:700;cursor:pointer;">
-          <input type="checkbox" id="rlvRsvConfirmNow" /> تأكيد الحجز وخصم الكمية فوراً
-        </label>
+
+        <div id="rlvDepDetails" style="display:none;background:rgba(37,99,235,0.06);border:1px solid var(--border,#cbd5e1);border-radius:10px;padding:10px;margin-bottom:10px;">
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px;">
+            <div>
+              <label style="font-size:0.75rem;font-weight:700;display:block;margin-bottom:3px;">مبلغ العربون المدفوع (ريال) *</label>
+              <input type="number" step="0.01" min="0" id="rlvRsvDeposit" placeholder="0.00" class="input-field input-field-sm" style="width:100%;font-weight:700;" />
+            </div>
+            <div id="rlvDepWalletWrap" style="display:none;">
+              <label style="font-size:0.75rem;font-weight:700;display:block;margin-bottom:3px;">اختر المحفظة *</label>
+              <select id="rlvRsvWallet" class="input-field input-field-sm" style="width:100%;">${buildWalletOptionsHtml()}</select>
+            </div>
+            <div id="rlvDepRefWrap" style="display:none;">
+              <label style="font-size:0.75rem;font-weight:700;display:block;margin-bottom:3px;">رقم الحوالة / المرجع (اختياري)</label>
+              <input type="text" id="rlvRsvRefNo" placeholder="مثال: 948271" class="input-field input-field-sm" style="width:100%;" />
+            </div>
+          </div>
+          <div id="rlvDepHelp" style="font-size:0.73rem;margin-top:6px;opacity:0.85;"></div>
+        </div>
+
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;align-items:center;">
+          <div>
+            <label style="font-size:0.75rem;font-weight:700;display:block;margin-bottom:3px;">المدة بالساعات (فارغ = مفتوح)</label>
+            <input type="number" step="1" min="0" id="rlvRsvHours" value="${_settings.reservation_default_hours ?? 48}" class="input-field input-field-sm" style="width:100%;" />
+          </div>
+          <label style="display:flex;align-items:center;gap:6px;font-size:0.79rem;font-weight:700;cursor:pointer;padding-top:12px;">
+            <input type="checkbox" id="rlvRsvAppend" checked /> إضافة لحجز المسوّق المفتوح
+          </label>
+          <label style="display:flex;align-items:center;gap:6px;font-size:0.79rem;font-weight:700;cursor:pointer;padding-top:12px;">
+            <input type="checkbox" id="rlvRsvConfirmNow" /> تأكيد الحجز وخصم الكمية فوراً
+          </label>
+        </div>
       </div>
     `;
     anchor.parentElement.insertBefore(panel, anchor);
   }
+
+  function refreshWalletDropdown() {
+    const sel = document.getElementById('rlvRsvWallet');
+    if (sel) sel.innerHTML = buildWalletOptionsHtml();
+  }
+
+  window.setRlvDepositMethod = function (method) {
+    _depMethod = (method === 'cash' || method === 'wallet') ? method : 'none';
+    const bNone = document.getElementById('rlvDepBtnNone');
+    const bCash = document.getElementById('rlvDepBtnCash');
+    const bWal = document.getElementById('rlvDepBtnWallet');
+    if (bNone) bNone.className = _depMethod === 'none' ? 'btn btn-primary btn-sm' : 'btn btn-outline btn-sm';
+    if (bCash) bCash.className = _depMethod === 'cash' ? 'btn btn-success btn-sm' : 'btn btn-outline btn-sm';
+    if (bWal) bWal.className = _depMethod === 'wallet' ? 'btn btn-primary btn-sm' : 'btn btn-outline btn-sm';
+
+    const det = document.getElementById('rlvDepDetails');
+    const walW = document.getElementById('rlvDepWalletWrap');
+    const refW = document.getElementById('rlvDepRefWrap');
+    const help = document.getElementById('rlvDepHelp');
+    const amtEl = document.getElementById('rlvRsvDeposit');
+
+    if (det) det.style.display = _depMethod === 'none' ? 'none' : 'block';
+    if (walW) walW.style.display = _depMethod === 'wallet' ? 'block' : 'none';
+    if (refW) refW.style.display = _depMethod === 'wallet' ? 'block' : 'none';
+    if (_depMethod === 'none' && amtEl) amtEl.value = '';
+    if (help) {
+      help.textContent = _depMethod === 'cash'
+        ? 'سيُنشأ سند قبض عربون (حساب 2102) ويُضاف المبلغ إلى الصندوق تلقائياً.'
+        : (_depMethod === 'wallet'
+            ? 'سيُنشأ سند قبض عربون (حساب 2102) ويُضاف المبلغ إلى المحفظة المحددة تلقائياً.'
+            : '');
+    }
+  };
 
   window.setRlvMode = function (mode) {
     _mode = mode === 'reservation' ? 'reservation' : 'order';
@@ -98,14 +274,25 @@
     const br = document.getElementById('rlvModeRsv');
     const eo = document.getElementById('rlvOrderExtras');
     const er = document.getElementById('rlvRsvExtras');
-    const stxt = document.getElementById('submit-btn-text');
+    const hint = document.getElementById('rlvModeHint');
+    const stxt = document.getElementById('submit-btn-text') || document.querySelector('#btn-phone-submit-order span');
+
     if (bo && br) {
       bo.className = _mode === 'order' ? 'btn btn-primary btn-sm' : 'btn btn-outline btn-sm';
       br.className = _mode === 'reservation' ? 'btn btn-warning btn-sm' : 'btn btn-outline btn-sm';
     }
-    if (eo) eo.style.display = _mode === 'order' ? 'grid' : 'none';
-    if (er) er.style.display = _mode === 'reservation' ? 'grid' : 'none';
-    if (stxt && typeof editingOrderId !== 'undefined' && !editingOrderId) {
+    if (eo) eo.style.display = _mode === 'order' ? 'block' : 'none';
+    if (er) er.style.display = _mode === 'reservation' ? 'block' : 'none';
+    if (hint) {
+      hint.innerHTML = _mode === 'reservation'
+        ? '<span style="color:#d97706;">وضع الحجز نشط: أُخفيت إعدادات التوصيل — اختر طريقة دفع العربون بالأسفل أو بدون عربون</span>'
+        : 'وضع الطلب العادي: مع توصيل ونقاط ولاء';
+    }
+
+    // إخفاء إعدادات التوصيل غير الضرورية عند اختيار الحجز وإعادتها في وضع الطلب العادي
+    toggleDeliveryOnlyControls(_mode === 'reservation');
+
+    if (stxt && (typeof editingOrderId === 'undefined' || !editingOrderId)) {
       stxt.innerText = _mode === 'reservation' ? 'حفظ الحجز وإشعار الموظفين' : 'حفظ الطلب';
     }
   };
@@ -150,11 +337,23 @@
   async function submitAsReservation(forceOverride = false) {
     const itemsRaw = (typeof cart !== 'undefined' && Array.isArray(cart)) ? cart : [];
     if (!itemsRaw.length) return toast('أضف منتجاً واحداً على الأقل للحجز', 'error');
+
+    const deposit_amount = _depMethod === 'none' ? 0 : Number(document.getElementById('rlvRsvDeposit')?.value || 0);
+    const deposit_wallet_id = _depMethod === 'wallet' ? (Number(document.getElementById('rlvRsvWallet')?.value || 0) || null) : null;
+    const deposit_reference_no = _depMethod === 'wallet' ? ((document.getElementById('rlvRsvRefNo')?.value || '').trim() || null) : null;
+
+    if (_depMethod !== 'none' && deposit_amount <= 0) {
+      return toast('أدخل مبلغ العربون أو اختر «بدون عربون»', 'error');
+    }
+    if (_depMethod === 'wallet' && !deposit_wallet_id) {
+      return toast('يرجى اختيار المحفظة الإلكترونية للدفع المسبق للعربون', 'error');
+    }
+
     const cName = (typeof selectedCustomerData !== 'undefined' && selectedCustomerData?.name) || document.getElementById('customerName')?.value?.trim() || 'عميل';
     const cPhone = (typeof selectedCustomerData !== 'undefined' && selectedCustomerData?.mainPhone) || document.getElementById('customerPhone')?.value?.trim() || '';
     const cAddr = (typeof selectedCustomerData !== 'undefined' && selectedCustomerData?.address) || document.getElementById('customerAddress')?.value?.trim() || '';
-    const deposit_amount = Number(document.getElementById('rlvRsvDeposit')?.value || 0);
     const hrsRaw = (document.getElementById('rlvRsvHours')?.value || '').trim();
+
     const payload = {
       online_customer_id: _custInfo?.id || null,
       customer_name: cName,
@@ -169,12 +368,16 @@
         unit_price: Number(it.unit_price || it.price || 0)
       })),
       deposit_amount: deposit_amount > 0 ? deposit_amount : 0,
+      deposit_payment_method: _depMethod === 'wallet' ? 'wallet' : 'cash',
+      deposit_wallet_id,
+      deposit_reference_no,
       expires_hours: hrsRaw === '' ? '' : Number(hrsRaw),
       append_to_open: Boolean(document.getElementById('rlvRsvAppend')?.checked),
       confirm_now: Boolean(document.getElementById('rlvRsvConfirmNow')?.checked),
       force_override: forceOverride,
       notes: document.getElementById('notes')?.value?.trim() || ''
     };
+
     const res = await fetch(`${apiBase()}/online-reservations`, {
       method: 'POST',
       headers: authHdr(true),
@@ -188,10 +391,12 @@
       return;
     }
     if (!res.ok) return toast(data.error || 'فشل حفظ الحجز', 'error');
+    const vInfo = data.voucher?.voucher_number ? ` (سند عربون: ${data.voucher.voucher_number})` : '';
     toast(data.appended
-      ? `تمت إضافة الأصناف للحجز المفتوح ${data.reservation?.reservation_number || ''}`
-      : `تم حفظ الحجز ${data.reservation?.reservation_number || ''} وإشعار الموظفين`, 'success');
+      ? `تمت إضافة الأصناف للحجز المفتوح ${data.reservation?.reservation_number || ''}${vInfo}`
+      : `تم حفظ الحجز ${data.reservation?.reservation_number || ''} وإشعار الموظفين${vInfo}`, 'success');
     if (typeof clearCart === 'function') clearCart();
+    setRlvDepositMethod('none');
   }
 
   function wrapSubmitOrder() {
@@ -262,8 +467,10 @@
   }
 
   async function boot() {
-    await loadSettings();
-    injectPanel();
+    await loadSettingsAndWallets();
+    injectTopSwitcher();
+    injectCheckoutPanel();
+    refreshWalletDropdown();
     wrapSubmitOrder();
     await prefillFromUrl();
     setTimeout(() => { wrapSubmitOrder(); }, 800);
