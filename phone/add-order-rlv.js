@@ -146,25 +146,39 @@
           <div style="font-size:0.8rem;font-weight:800;margin-bottom:8px;color:#7c3aed;">
             <i class="fas fa-tags"></i> العروض والكوبونات ونقاط الولاء (IMPOS-ERP-03)
           </div>
+          <!-- بطاقة رصيد العميل من النقاط + زر خصم فوري بضغطة واحدة -->
+          <div id="rlvCustomerLoyaltyBanner" style="display:none;background:linear-gradient(135deg,rgba(124,58,237,0.12),rgba(168,85,247,0.08));border:1.5px solid #8b5cf6;border-radius:10px;padding:9px 11px;margin-bottom:9px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+              <div style="font-size:0.83rem;">
+                <strong style="color:#6d28d9;">★ نقاط العميل المتاحة:</strong>
+                <span id="rlvCustPtsVal" style="font-weight:900;color:#5b21b6;">0</span> نقطة
+                <small id="rlvCustPtsMoney" style="opacity:0.85;"></small>
+              </div>
+              <button type="button" id="rlvUseAllPtsBtn" class="btn btn-sm" style="background:#7c3aed;color:#fff;font-weight:700;padding:4px 10px;" onclick="applyAllCustomerPoints()">
+                🎁 خصم النقاط الآن
+              </button>
+            </div>
+          </div>
           <div style="display:flex;gap:6px;align-items:center;margin-bottom:8px;flex-wrap:wrap;">
             <input type="text" id="rlvCouponCode" placeholder="كود كوبون خصم (اختياري)" class="input-field input-field-sm" style="flex:1;min-width:150px;text-transform:uppercase;" />
             <button type="button" class="btn btn-outline btn-sm" onclick="checkRlvCoupon()"><i class="fas fa-check"></i> تحقق من الكوبون</button>
             <span id="rlvCouponStatus" style="font-size:0.76rem;font-weight:700;"></span>
           </div>
-          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:8px;margin-bottom:8px;">
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:8px;margin-bottom:6px;">
             <div>
               <label style="font-size:0.74rem;font-weight:700;display:block;margin-bottom:3px;">نسبة النقاط % لهذا الطلب</label>
-              <input type="number" step="0.1" min="0" max="100" id="rlvPointsRate" placeholder="افتراضي (${_settings.loyalty_default_rate}%)" class="input-field input-field-sm" style="width:100%;" />
+              <input type="number" step="0.1" min="0" max="100" id="rlvPointsRate" placeholder="افتراضي (${_settings.loyalty_default_rate}%)" class="input-field input-field-sm" style="width:100%;" oninput="updateRlvLoyaltyPreview()" />
             </div>
             <div>
               <label style="font-size:0.74rem;font-weight:700;display:block;margin-bottom:3px;">أو نقاط ثابتة للطلبية</label>
-              <input type="number" step="1" min="0" id="rlvPointsFixed" placeholder="اختياري" class="input-field input-field-sm" style="width:100%;" />
+              <input type="number" step="1" min="0" id="rlvPointsFixed" placeholder="اختياري" class="input-field input-field-sm" style="width:100%;" oninput="updateRlvLoyaltyPreview()" />
             </div>
             <div>
               <label style="font-size:0.74rem;font-weight:700;display:block;margin-bottom:3px;">استبدال نقاط كخصم</label>
-              <input type="number" step="1" min="0" id="rlvRedeemPoints" placeholder="0" class="input-field input-field-sm" style="width:100%;" />
+              <input type="number" step="1" min="0" id="rlvRedeemPoints" placeholder="0" class="input-field input-field-sm" style="width:100%;" oninput="updateRlvLoyaltyPreview()" />
             </div>
           </div>
+          <div id="rlvLiveLoyaltyPreview" style="font-size:0.76rem;background:rgba(124,58,237,0.06);border:1px dashed #a78bfa;border-radius:8px;padding:6px 9px;margin-bottom:8px;display:none;"></div>
         </div>
         <div>
           <label style="font-size:0.74rem;font-weight:700;display:block;margin-bottom:3px;">تطبيق عربون متاح (ريال)</label>
@@ -290,6 +304,107 @@
     }
   };
 
+  function getCartItemsSubtotal() {
+    if (typeof cart !== 'undefined' && Array.isArray(cart)) {
+      return Math.max(0, cart.reduce((s, it) => s + (Number(it.unit_price || it.price || 0) - Number(it.discount || 0)) * Number(it.quantity || 1), 0));
+    }
+    return 0;
+  }
+
+  function computeLoyaltySnapshot(orderData = null) {
+    if (_settings.feature_promotions_loyalty === false) return null;
+    if (orderData?.loyalty && (orderData.loyalty.points_earned > 0 || orderData.loyalty.points_redeemed > 0 || orderData.loyalty.prev_balance > 0)) {
+      return orderData.loyalty;
+    }
+    const prevPts = Math.max(0, Number(_custInfo?.points_balance || 0));
+    const ptVal = Math.max(0.0001, Number(_settings.loyalty_point_value || 1));
+    const sub = getCartItemsSubtotal();
+    const rawRed = Math.max(0, Number(document.getElementById('rlvRedeemPoints')?.value || 0));
+    const maxRedBySub = sub / ptVal;
+    const redPts = Math.min(rawRed, prevPts, maxRedBySub);
+    const redDisc = Math.round(redPts * ptVal * 100) / 100;
+    const eligible = Math.max(0, sub - redDisc);
+    const prRaw = (document.getElementById('rlvPointsRate')?.value || '').trim();
+    const pfRaw = (document.getElementById('rlvPointsFixed')?.value || '').trim();
+    const effRate = prRaw !== ''
+      ? Math.max(0, Math.min(100, Number(prRaw)))
+      : (_custInfo?.points_rate !== null && _custInfo?.points_rate !== undefined ? Number(_custInfo.points_rate) : Number(_settings.loyalty_default_rate ?? 5));
+    const earnPts = pfRaw !== ''
+      ? Math.max(0, Number(pfRaw))
+      : Math.round(((eligible * (effRate / 100)) / ptVal) * 100) / 100;
+    const newPts = Math.max(0, Math.round((prevPts - redPts + earnPts) * 100) / 100);
+    return {
+      prev_balance: prevPts,
+      points_redeemed: Math.round(redPts * 100) / 100,
+      points_discount: redDisc,
+      points_earned: earnPts,
+      rate_applied: effRate,
+      point_value: ptVal,
+      new_balance: newPts
+    };
+  }
+
+  window.getRlvInvoiceLoyalty = function (orderData = null) {
+    const snap = computeLoyaltySnapshot(orderData);
+    if (!snap) return null;
+    if (snap.prev_balance <= 0 && snap.points_redeemed <= 0 && snap.points_earned <= 0) return null;
+    return snap;
+  };
+
+  window.buildRlvLoyaltyInvoiceCardHtml = function (loy) {
+    if (!loy) return '';
+    const prevPts = Number(loy.prev_balance || 0);
+    const redPts = Number(loy.points_redeemed || 0);
+    const redDisc = Number(loy.points_discount || 0);
+    const earnPts = Number(loy.points_earned || 0);
+    const ptVal = Number(loy.point_value || 1) || 1;
+    const rate = Number(loy.rate_applied || 0);
+    const nextPts = loy.new_balance !== undefined ? Number(loy.new_balance) : Math.max(0, prevPts - redPts + earnPts);
+    if (prevPts <= 0 && redPts <= 0 && earnPts <= 0) return '';
+    return `<div dir="rtl" style="margin:14px 0 6px;background:linear-gradient(135deg,#f5f3ff,#ede9fe);border:2px dashed #7c3aed;border-radius:12px;padding:12px 14px;color:#1e1b4b;font-family:Cairo,Tahoma,sans-serif;page-break-inside:avoid;">
+      <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #c4b5fd;padding-bottom:6px;margin-bottom:8px;">
+        <strong style="color:#5b21b6;font-size:0.95rem;">★ بطاقة نقاط الولاء والمكافآت</strong>
+        ${rate > 0 ? `<span style="font-size:0.76rem;color:#6d28d9;font-weight:700;">نسبة الاحتساب: ${rate}% من صافي الأصناف</span>` : ''}
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;text-align:center;font-size:0.84rem;margin-bottom:8px;">
+        <div style="flex:1;min-width:95px;background:#fff;border:1px solid #ddd6fe;border-radius:8px;padding:6px;"><div style="font-size:0.72rem;opacity:0.72;">الرصيد السابق</div><strong dir="ltr">${prevPts.toFixed(0)} نقطة</strong></div>
+        ${redPts > 0 ? `<div style="flex:1;min-width:95px;background:#fff;border:1px solid #fecaca;border-radius:8px;padding:6px;"><div style="font-size:0.72rem;opacity:0.72;">خُصمت الآن</div><strong style="color:#dc2626;" dir="ltr">-${redPts.toFixed(0)} (-${money(redDisc)})</strong></div>` : ''}
+        ${earnPts > 0 ? `<div style="flex:1;min-width:95px;background:#fff;border:1px solid #bbf7d0;border-radius:8px;padding:6px;"><div style="font-size:0.72rem;opacity:0.72;">نقاط هذا الطلب *</div><strong style="color:#16a34a;" dir="ltr">+${earnPts.toFixed(0)} نقطة</strong></div>` : ''}
+      </div>
+      <div style="background:#fff;border:1px solid #c4b5fd;border-radius:8px;padding:7px 10px;text-align:center;font-size:0.88rem;">
+        <strong style="color:#5b21b6;">رصيدك للطلبية الآتية: ${nextPts.toFixed(0)} نقطة (بقيمة ${money(nextPts * ptVal)} ريال)</strong>
+        <div style="font-size:0.74rem;opacity:0.82;margin-top:2px;">يمكنك استخدامها كخصم مباشر في طلبيتك القادمة! ${earnPts > 0 ? '(* تُفعَّل النقاط الجديدة تلقائياً فور استلام الطلب)' : ''}</div>
+      </div>
+    </div>`;
+  };
+
+  window.updateRlvLoyaltyPreview = function () {
+    const box = document.getElementById('rlvLiveLoyaltyPreview');
+    if (!box) return;
+    const snap = computeLoyaltySnapshot();
+    if (!snap || (snap.prev_balance <= 0 && snap.points_earned <= 0 && snap.points_redeemed <= 0)) {
+      box.style.display = 'none';
+      return;
+    }
+    box.style.display = 'block';
+    box.innerHTML =
+      `السابق: <strong>${snap.prev_balance}</strong>` +
+      (snap.points_redeemed > 0 ? ` | <span style="color:#dc2626;">مخصوم: <strong>-${snap.points_redeemed}</strong> (-${money(snap.points_discount)} ريال)</span>` : '') +
+      ` | <span style="color:#16a34a;">نقاط جديدة (${snap.rate_applied}%): <strong>+${snap.points_earned}</strong></span>` +
+      ` | <strong style="color:#5b21b6;">الرصيد القادم: ${snap.new_balance} نقطة (${money(snap.new_balance * snap.point_value)} ريال)</strong>`;
+  };
+
+  window.applyAllCustomerPoints = function () {
+    const prevPts = Math.max(0, Number(_custInfo?.points_balance || 0));
+    const ptVal = Math.max(0.0001, Number(_settings.loyalty_point_value || 1));
+    const sub = getCartItemsSubtotal();
+    const usable = sub > 0 ? Math.min(prevPts, Math.floor(sub / ptVal)) : prevPts;
+    const el = document.getElementById('rlvRedeemPoints');
+    if (el) el.value = String(usable);
+    window.updateRlvLoyaltyPreview();
+    toast(`تم تطبيق خصم ${usable} نقطة (${money(usable * ptVal)} ريال) على الطلب`, 'success');
+  };
+
   window.lookupRlvCustomerByPhone = async function (phone) {
     const clean = String(phone || '').trim();
     if (clean.length < 6) return;
@@ -308,12 +423,41 @@
         if (Number(c.is_marketer || 0) === 1) parts.push('مسوّق');
         badge.textContent = parts.length ? `★ ${parts.join(' | ')}` : '';
       }
+      const banner = document.getElementById('rlvCustomerLoyaltyBanner');
+      const pts = Number(c.points_balance || 0);
+      const ptVal = Math.max(0.0001, Number(_settings.loyalty_point_value || 1));
+      if (banner) {
+        banner.style.display = (pts > 0 && _settings.feature_promotions_loyalty !== false) ? 'block' : 'none';
+        const pv = document.getElementById('rlvCustPtsVal');
+        const pm = document.getElementById('rlvCustPtsMoney');
+        if (pv) pv.textContent = String(pts);
+        if (pm) pm.textContent = `(بقيمة ${money(pts * ptVal)} ريال)`;
+      }
       const pr = document.getElementById('rlvPointsRate');
       if (pr && pr.value === '' && c.points_rate !== null && c.points_rate !== undefined) {
         pr.value = c.points_rate;
       }
+      window.updateRlvLoyaltyPreview();
     } catch (_) {}
   };
+
+  function bindAutoPhoneLookup() {
+    let t = null;
+    document.addEventListener('input', (e) => {
+      const el = e.target;
+      if (!el || !el.matches) return;
+      if (el.matches('#customerPhone, #phone, #phoneInput, #main-phone, input[id*="phone" i], input[type="tel"]')) {
+        clearTimeout(t);
+        t = setTimeout(() => window.lookupRlvCustomerByPhone(el.value), 450);
+      }
+      if (el.id === 'cart-discount' || el.id === 'deliveryFee') {
+        setTimeout(() => window.updateRlvLoyaltyPreview(), 120);
+      }
+    });
+    setInterval(() => {
+      if (_mode === 'order') window.updateRlvLoyaltyPreview();
+    }, 1500);
+  }
 
   window.checkRlvCoupon = async function () {
     const code = (document.getElementById('rlvCouponCode')?.value || '').trim().toUpperCase();
@@ -494,6 +638,7 @@
     const loyWrap = document.getElementById('rlvLoyaltyFieldsWrap');
     if (loyWrap) loyWrap.style.display = _settings.feature_promotions_loyalty === false ? 'none' : 'block';
     refreshWalletDropdown();
+    bindAutoPhoneLookup();
     wrapSubmitOrder();
     await prefillFromUrl();
     setTimeout(() => { wrapSubmitOrder(); }, 800);
