@@ -6636,6 +6636,7 @@
             catch (e) { console.warn('فشل تحويل التاريخ:', e); return undefined; }
         })(),
     };
+    if (typeof window.enhanceOrderPayload === 'function') window.enhanceOrderPayload(payload);
 
     // معرف محلي يساعد على منع الضغط المتكرر أثناء إنشاء طلب جديد.
     if (!editingOrderId) payload.client_request_id = `web-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
@@ -8136,5 +8137,6 @@ function closeImageLightbox() {
     if (modal) modal.style.display = 'none';
 }
 </script>
+<script src="/phone/add-order-rlv.js?v=1"></script>
 </body>
 </html>

@@ -10,12 +10,14 @@ try {
   }
 }
 
-const CACHE_NAME = 'pos-phone-shell-v25-phone-nav-sync';
+const CACHE_NAME = 'pos-phone-shell-v26-rlv-loyalty';
 
 // قائمة الملفات الثابتة لضمان العمل بدون اتصال (تشمل صفحات الجوال)
 const STATIC_FILES = [
   '/phone/orders.html',
   '/phone/add_order_ph.html',
+  '/phone/add-order-rlv.js',
+  '/phone/orders-rsv-ph.js',
   '/phone/drivers.html',
   '/phone/index.html',
   '/phone/manifest.json',
