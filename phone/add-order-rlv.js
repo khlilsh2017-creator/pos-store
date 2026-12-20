@@ -140,28 +140,35 @@
     panel.innerHTML = `
       <div id="rlvConvertingBanner" style="display:none;background:#eff6ff;border:1px solid #93c5fd;color:#1e40af;border-radius:8px;padding:8px 10px;font-size:0.82rem;margin-bottom:10px;"></div>
 
-      <!-- خيارات طلب التوصيل العادي (النقاط والعربون) -->
+      <!-- خيارات طلب التوصيل العادي (النقاط والكوبون والعربون) -->
       <div id="rlvOrderExtras">
-        <div style="font-size:0.8rem;font-weight:800;margin-bottom:8px;color:#7c3aed;">
-          <i class="fas fa-star"></i> نقاط الولاء وتطبيق العربون للطلب
+        <div id="rlvLoyaltyFieldsWrap">
+          <div style="font-size:0.8rem;font-weight:800;margin-bottom:8px;color:#7c3aed;">
+            <i class="fas fa-tags"></i> العروض والكوبونات ونقاط الولاء (IMPOS-ERP-03)
+          </div>
+          <div style="display:flex;gap:6px;align-items:center;margin-bottom:8px;flex-wrap:wrap;">
+            <input type="text" id="rlvCouponCode" placeholder="كود كوبون خصم (اختياري)" class="input-field input-field-sm" style="flex:1;min-width:150px;text-transform:uppercase;" />
+            <button type="button" class="btn btn-outline btn-sm" onclick="checkRlvCoupon()"><i class="fas fa-check"></i> تحقق من الكوبون</button>
+            <span id="rlvCouponStatus" style="font-size:0.76rem;font-weight:700;"></span>
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:8px;margin-bottom:8px;">
+            <div>
+              <label style="font-size:0.74rem;font-weight:700;display:block;margin-bottom:3px;">نسبة النقاط % لهذا الطلب</label>
+              <input type="number" step="0.1" min="0" max="100" id="rlvPointsRate" placeholder="افتراضي (${_settings.loyalty_default_rate}%)" class="input-field input-field-sm" style="width:100%;" />
+            </div>
+            <div>
+              <label style="font-size:0.74rem;font-weight:700;display:block;margin-bottom:3px;">أو نقاط ثابتة للطلبية</label>
+              <input type="number" step="1" min="0" id="rlvPointsFixed" placeholder="اختياري" class="input-field input-field-sm" style="width:100%;" />
+            </div>
+            <div>
+              <label style="font-size:0.74rem;font-weight:700;display:block;margin-bottom:3px;">استبدال نقاط كخصم</label>
+              <input type="number" step="1" min="0" id="rlvRedeemPoints" placeholder="0" class="input-field input-field-sm" style="width:100%;" />
+            </div>
+          </div>
         </div>
-        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:8px;">
-          <div>
-            <label style="font-size:0.74rem;font-weight:700;display:block;margin-bottom:3px;">نسبة النقاط % لهذا الطلب</label>
-            <input type="number" step="0.1" min="0" max="100" id="rlvPointsRate" placeholder="افتراضي (${_settings.loyalty_default_rate}%)" class="input-field input-field-sm" style="width:100%;" />
-          </div>
-          <div>
-            <label style="font-size:0.74rem;font-weight:700;display:block;margin-bottom:3px;">أو نقاط ثابتة للطلبية</label>
-            <input type="number" step="1" min="0" id="rlvPointsFixed" placeholder="اختياري" class="input-field input-field-sm" style="width:100%;" />
-          </div>
-          <div>
-            <label style="font-size:0.74rem;font-weight:700;display:block;margin-bottom:3px;">استبدال نقاط كخصم</label>
-            <input type="number" step="1" min="0" id="rlvRedeemPoints" placeholder="0" class="input-field input-field-sm" style="width:100%;" />
-          </div>
-          <div>
-            <label style="font-size:0.74rem;font-weight:700;display:block;margin-bottom:3px;">تطبيق عربون متاح (ريال)</label>
-            <input type="number" step="0.01" min="0" id="rlvApplyDeposit" placeholder="0.00" class="input-field input-field-sm" style="width:100%;" />
-          </div>
+        <div>
+          <label style="font-size:0.74rem;font-weight:700;display:block;margin-bottom:3px;">تطبيق عربون متاح (ريال)</label>
+          <input type="number" step="0.01" min="0" id="rlvApplyDeposit" placeholder="0.00" class="input-field input-field-sm" style="width:100%;" />
         </div>
       </div>
 
@@ -308,16 +315,44 @@
     } catch (_) {}
   };
 
+  window.checkRlvCoupon = async function () {
+    const code = (document.getElementById('rlvCouponCode')?.value || '').trim().toUpperCase();
+    const st = document.getElementById('rlvCouponStatus');
+    if (!code) { if (st) st.textContent = ''; return; }
+    const sub = (typeof cart !== 'undefined' && Array.isArray(cart))
+      ? cart.reduce((s, it) => s + (Number(it.unit_price || it.price || 0) - Number(it.discount || 0)) * Number(it.quantity || 1), 0)
+      : 0;
+    const r = await fetch(`${apiBase()}/coupons/validate`, {
+      method: 'POST',
+      headers: authHdr(true),
+      body: JSON.stringify({ code, subtotal: sub, channel: 'online', online_customer_id: _custInfo?.id || null })
+    });
+    const d = await r.json();
+    if (st) {
+      if (r.ok && d.valid) {
+        st.style.color = '#16a34a';
+        st.textContent = `✓ صالح — خصم ${money(d.discount_amount)} ريال`;
+      } else {
+        st.style.color = '#dc2626';
+        st.textContent = `✕ ${d.error || 'كوبون غير صالح'}`;
+      }
+    }
+  };
+
   window.enhanceOrderPayload = function (payload) {
     if (_rsvIdConverting) payload.reservation_id = _rsvIdConverting;
+    const featOn = _settings.feature_promotions_loyalty !== false;
+    const ad = Number(document.getElementById('rlvApplyDeposit')?.value || 0);
+    if (ad > 0) payload.apply_deposit_amount = ad;
+    if (!featOn) return;
+    const cc = (document.getElementById('rlvCouponCode')?.value || '').trim().toUpperCase();
     const pr = (document.getElementById('rlvPointsRate')?.value || '').trim();
     const pf = (document.getElementById('rlvPointsFixed')?.value || '').trim();
     const rp = Number(document.getElementById('rlvRedeemPoints')?.value || 0);
-    const ad = Number(document.getElementById('rlvApplyDeposit')?.value || 0);
+    if (cc) payload.coupon_code = cc;
     if (pr !== '') payload.points_rate = Number(pr);
     if (pf !== '') payload.points_fixed = Number(pf);
     if (rp > 0) payload.redeem_points = rp;
-    if (ad > 0) payload.apply_deposit_amount = ad;
   };
 
   async function submitAsReservation(forceOverride = false) {
@@ -456,6 +491,8 @@
     await loadSettingsAndWallets();
     injectTopSwitcher();
     injectCheckoutPanel();
+    const loyWrap = document.getElementById('rlvLoyaltyFieldsWrap');
+    if (loyWrap) loyWrap.style.display = _settings.feature_promotions_loyalty === false ? 'none' : 'block';
     refreshWalletDropdown();
     wrapSubmitOrder();
     await prefillFromUrl();
