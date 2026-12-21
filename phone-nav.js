@@ -758,6 +758,25 @@
     }
   };
 
+  // تحديث تلقائي فوري لمرة واحدة عند تفعيل نسخة Service Worker جديدة على الأجهزة السابقة
+  if ('serviceWorker' in navigator && (location.protocol === 'http:' || location.protocol === 'https:')) {
+    try {
+      const SW_RELOAD_KEY = 'pos_sw_reloaded_v31';
+      const hadController = Boolean(navigator.serviceWorker.controller);
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (!hadController) return;
+        try {
+          if (sessionStorage.getItem(SW_RELOAD_KEY) === '1') return;
+          sessionStorage.setItem(SW_RELOAD_KEY, '1');
+        } catch (_) {}
+        window.location.reload();
+      });
+      navigator.serviceWorker.getRegistration('/phone/').then((reg) => {
+        if (reg && typeof reg.update === 'function') reg.update().catch(() => {});
+      }).catch(() => {});
+    } catch (_) {}
+  }
+
   // Expose globally
   window.PhoneNav = PhoneNav;
 

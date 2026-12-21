@@ -10,7 +10,7 @@ try {
   }
 }
 
-const CACHE_NAME = 'pos-phone-shell-v30-rlv-v4-polish';
+const CACHE_NAME = 'pos-phone-shell-v31-network-first-js';
 
 // قائمة الملفات الثابتة لضمان العمل بدون اتصال (تشمل صفحات الجوال)
 const STATIC_FILES = [
@@ -74,10 +74,14 @@ self.addEventListener('fetch', event => {
     return;
   }
 
-  // 1.5. استثناء خاص لـ api-client.js و login-helper.js: استراتيجية Network-First دائماً
-  if (url.pathname.includes('api-client.js') || url.pathname.includes('login-helper.js') || url.pathname.includes('phone-nav.js')) {
+  // 1.5. استراتيجية Network-First لجميع ملفات JS و CSS لضمان وصول التحديثات فوراً للأجهزة القديمة دون مسح الكاش
+  const isSameOriginCode = url.origin === self.location.origin && (
+    url.pathname.endsWith('.js') ||
+    url.pathname.endsWith('.css')
+  );
+  if (isSameOriginCode && request.method === 'GET') {
     event.respondWith(
-      fetch(request)
+      fetch(request, { cache: 'no-cache' })
         .then(response => {
           if (response && response.status === 200) {
             const clone = response.clone();

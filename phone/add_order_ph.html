@@ -3,12 +3,12 @@
 <head>
     <!-- مكتبة تحويل الفاتورة إلى صورة، يجب تحميلها قبل html2pdf -->
     <script src="/api-client.js?v=1.0.3"></script>
-    <script src="/phone-nav.js"></script>
+    <script src="/phone-nav.js?v=20261221-v31"></script>
     <script src="/login-helper.js?v=1.0.1"></script>
     <script src="../html2canvas.min.js"></script>
     <!-- استدعاء مكتبة PDF من جهازك / سيرفرك مباشرة -->
     <script src="../html2pdf.bundle.min.js"></script>
-    <script src="../document-utils.js?v=20261021-2"></script>
+    <script src="../document-utils.js?v=20261221-v31"></script>
     <link rel="manifest" href="manifest.json" />
     <meta name="apple-mobile-web-app-title" content="انشاء طلب انترنت" />
     <meta charset="UTF-8" />
@@ -8170,7 +8170,7 @@
                 const orderId = params.get('order_id');
                 if (orderId) setTimeout(() => loadOrderForEdit(parseInt(orderId, 10)), 500);
                 if ('serviceWorker' in navigator && (location.protocol === 'http:' || location.protocol === 'https:')) {
-  navigator.serviceWorker.register('sw_phone.js?v=' + Date.now())
+  navigator.serviceWorker.register('sw_phone.js', { updateViaCache: 'none' }).then(r => { r.update().catch(()=>{}); return r; })
     .then(() => console.log('✅ Service Worker للهاتف مسجل بنجاح'))
     .catch(err => console.warn('⚠️ تعذر تسجيل Service Worker الهاتف', err));
 }
@@ -8378,6 +8378,6 @@ function closeImageLightbox() {
     if (modal) modal.style.display = 'none';
 }
 </script>
-<script src="/phone/add-order-rlv.js?v=5"></script>
+<script src="/phone/add-order-rlv.js?v=6"></script>
 </body>
 </html>

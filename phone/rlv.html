@@ -75,7 +75,7 @@
   </div>
 
   <script src="/api-client.js?v=1.0.3"></script>
-  <script src="phone-nav.js"></script>
+  <script src="phone-nav.js?v=20261221-v31"></script>
   <script>
     const API = (window.API_BASE_URL || window.POSApiClient?.getBaseUrl?.() || window.apiClient?.baseUrl || localStorage.getItem('posApiBase') || 'https://api.ibnalmukhtar.com').replace(/\/$/, '');
     const hdr = (j=false) => { const h={ Authorization:'Bearer '+(localStorage.getItem('pos_token')||localStorage.getItem('token')||'') }; if(j) h['Content-Type']='application/json'; return h; };
