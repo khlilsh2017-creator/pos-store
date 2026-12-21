@@ -69,6 +69,15 @@
               url: '/phone/orders.html'
             },
             {
+              id: 'rlv',
+              title: 'الولاء والحجوزات',
+              sub: 'الحجوزات وسندات العربون ونقاط العملاء والكوبونات',
+              icon: 'fa-crown',
+              iconBg: '#f5f3ff',
+              iconColor: '#7c3aed',
+              url: '/phone/rlv.html'
+            },
+            {
               id: 'prep',
               title: 'تجهيز وتغليف الطلبات',
               sub: 'فحص الموديلات والقطع والتغليف',
@@ -150,6 +159,7 @@
       const p = (window.location.pathname || '').toLowerCase();
       if (p.includes('add_order_ph')) return 'add_order';
       if (p.includes('orders.html') || p.endsWith('/orders')) return 'orders';
+      if (p.includes('rlv.html') || p.endsWith('/rlv')) return 'rlv';
       if (p.includes('prep.html') || p.endsWith('/prep')) return 'prep';
       if (p.includes('products_ph')) return 'products';
       if (p.includes('drivers') || p.includes('driver')) {

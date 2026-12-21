@@ -10,19 +10,75 @@
 //   - تعبئة تلقائية من ?reservation_id=... أو ?phone=... أو ?mode=reservation
 // =============================================================================
 (function () {
+  const ORDER_UI_PREFS_KEY = 'pos_add_order_ui_prefs_v1';
+  const DEFAULT_ORDER_UI_PREFS = Object.freeze({ showDiscount: true, autoEnablePoints: true, showCoupon: true });
   let _mode = 'order'; // 'order' | 'reservation'
   let _depMethod = 'none'; // 'none' | 'cash' | 'wallet'
   let _rsvIdConverting = null;
+  let _rsvItemIdsConverting = null;
+  let _validatedCoupon = null;
   let _settings = { loyalty_enabled: true, loyalty_default_rate: 5, loyalty_point_value: 1, reservation_default_hours: 48 };
   let _custInfo = null;
   let _wallets = [];
 
+  window.getAddOrderUiPrefs = function () {
+    let saved = {};
+    try { saved = JSON.parse(localStorage.getItem(ORDER_UI_PREFS_KEY) || '{}') || {}; } catch (_) {}
+    return {
+      showDiscount: saved.showDiscount !== false,
+      autoEnablePoints: saved.autoEnablePoints !== false,
+      showCoupon: saved.showCoupon !== false
+    };
+  };
+
+  window.setAddOrderUiPrefs = function (patch) {
+    const next = { ...window.getAddOrderUiPrefs(), ...(patch || {}) };
+    try { localStorage.setItem(ORDER_UI_PREFS_KEY, JSON.stringify(next)); } catch (_) {}
+    window.applyRlvOrderUiPrefs(patch && Object.prototype.hasOwnProperty.call(patch, 'autoEnablePoints'));
+    return next;
+  };
+
+  window.applyRlvOrderUiPrefs = function (syncPointsCheckbox = false) {
+    const prefs = window.getAddOrderUiPrefs();
+    const discRow = document.getElementById('cart-discount-row') || document.getElementById('cart-discount')?.closest('.summary-row');
+    if (discRow) {
+      discRow.style.display = prefs.showDiscount ? '' : 'none';
+      if (!prefs.showDiscount) {
+        const di = document.getElementById('cart-discount');
+        if (di && Number(di.value || 0) !== 0) {
+          di.value = '0';
+          if (typeof updateTotals === 'function') updateTotals();
+        }
+      }
+    }
+    const coupWrap = document.getElementById('rlvCouponWrap');
+    if (coupWrap) {
+      coupWrap.style.display = prefs.showCoupon ? 'flex' : 'none';
+      if (!prefs.showCoupon) {
+        const ci = document.getElementById('rlvCouponCode');
+        const cs = document.getElementById('rlvCouponStatus');
+        if (ci) ci.value = '';
+        if (cs) cs.textContent = '';
+        _validatedCoupon = null;
+      }
+    }
+    if (syncPointsCheckbox) {
+      const chk = document.getElementById('rlvOrderEnablePoints');
+      if (chk) {
+        chk.checked = Boolean(prefs.autoEnablePoints);
+        window.toggleRlvOrderPoints(Boolean(prefs.autoEnablePoints));
+      }
+    }
+  };
+
   function apiBase() {
-    if (window.POSApiClient?.getBaseUrl) return window.POSApiClient.getBaseUrl();
-    return (typeof API !== 'undefined' && API) ? API : (window.POS_CONFIG?.apiBase || '');
+    if (window.API_BASE_URL) return String(window.API_BASE_URL).replace(/\/$/, '');
+    if (window.POSApiClient?.getBaseUrl) return String(window.POSApiClient.getBaseUrl()).replace(/\/$/, '');
+    if (window.apiClient?.baseUrl) return String(window.apiClient.baseUrl).replace(/\/$/, '');
+    return (typeof API !== 'undefined' && API) ? API : (window.POS_CONFIG?.apiBase || localStorage.getItem('posApiBase') || '');
   }
   function authHdr(json = false) {
-    const t = (typeof token !== 'undefined' && token) ? token : (localStorage.getItem('token') || '');
+    const t = (typeof token !== 'undefined' && token) ? token : (localStorage.getItem('pos_token') || localStorage.getItem('token') || '');
     const h = { Authorization: `Bearer ${t}` };
     if (json) h['Content-Type'] = 'application/json';
     return h;
@@ -159,14 +215,19 @@
               </button>
             </div>
           </div>
-          <div style="display:flex;gap:6px;align-items:center;margin-bottom:8px;flex-wrap:wrap;">
-            <input type="text" id="rlvCouponCode" placeholder="كود كوبون خصم (اختياري)" class="input-field input-field-sm" style="flex:1;min-width:150px;text-transform:uppercase;" />
+          <div id="rlvCouponWrap" style="display:flex;gap:6px;align-items:center;margin-bottom:8px;flex-wrap:wrap;">
+            <input type="text" id="rlvCouponCode" placeholder="كود كوبون خصم (اختياري)" class="input-field input-field-sm" style="flex:1;min-width:150px;text-transform:uppercase;" oninput="window.__clearRlvValidatedCoupon && window.__clearRlvValidatedCoupon()" />
             <button type="button" class="btn btn-outline btn-sm" onclick="checkRlvCoupon()"><i class="fas fa-check"></i> تحقق من الكوبون</button>
             <span id="rlvCouponStatus" style="font-size:0.76rem;font-weight:700;"></span>
           </div>
           <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:8px;margin-bottom:6px;">
             <div>
               <label style="font-size:0.74rem;font-weight:700;display:block;margin-bottom:3px;">نسبة النقاط % لهذا الطلب</label>
+              <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px;">
+                <label style="display:flex;align-items:center;gap:5px;font-size:0.74rem;font-weight:700;cursor:pointer;color:#7c3aed;">
+                  <input type="checkbox" id="rlvOrderEnablePoints" checked onchange="toggleRlvOrderPoints(this.checked)" /> تفعيل النقاط لهذا الطلب
+                </label>
+              </div>
               <input type="number" step="0.1" min="0" max="100" id="rlvPointsRate" placeholder="افتراضي (${_settings.loyalty_default_rate}%)" class="input-field input-field-sm" style="width:100%;" oninput="updateRlvLoyaltyPreview()" />
             </div>
             <div>
@@ -313,8 +374,18 @@
 
   function computeLoyaltySnapshot(orderData = null) {
     if (_settings.feature_promotions_loyalty === false) return null;
-    if (orderData?.loyalty && (orderData.loyalty.points_earned > 0 || orderData.loyalty.points_redeemed > 0 || orderData.loyalty.prev_balance > 0)) {
-      return orderData.loyalty;
+    if (orderData?.loyalty && (Number(orderData.loyalty.points_earned || 0) > 0 || Number(orderData.loyalty.points_redeemed || 0) > 0 || Number(orderData.loyalty.prev_balance || 0) > 0)) {
+      return {
+        prev_balance: Number(orderData.loyalty.prev_balance || 0),
+        points_redeemed: Number(orderData.loyalty.points_redeemed || 0),
+        points_discount: Number(orderData.loyalty.points_discount || 0),
+        points_earned: Number(orderData.loyalty.points_earned || 0),
+        rate_applied: Number(orderData.loyalty.rate_applied || 0),
+        point_value: Math.max(0.0001, Number(orderData.loyalty.point_value || _settings.loyalty_point_value || 1)),
+        new_balance: orderData.loyalty.new_balance !== undefined
+          ? Number(orderData.loyalty.new_balance)
+          : Math.max(0, Number(orderData.loyalty.prev_balance || 0) - Number(orderData.loyalty.points_redeemed || 0) + Number(orderData.loyalty.points_earned || 0))
+      };
     }
     const prevPts = Math.max(0, Number(_custInfo?.points_balance || 0));
     const ptVal = Math.max(0.0001, Number(_settings.loyalty_point_value || 1));
@@ -324,14 +395,16 @@
     const redPts = Math.min(rawRed, prevPts, maxRedBySub);
     const redDisc = Math.round(redPts * ptVal * 100) / 100;
     const eligible = Math.max(0, sub - redDisc);
+    const ptsChk = document.getElementById('rlvOrderEnablePoints');
+    const ptsEnabled = ptsChk ? ptsChk.checked : window.getAddOrderUiPrefs().autoEnablePoints;
     const prRaw = (document.getElementById('rlvPointsRate')?.value || '').trim();
     const pfRaw = (document.getElementById('rlvPointsFixed')?.value || '').trim();
-    const effRate = prRaw !== ''
+    const effRate = !ptsEnabled ? 0 : (prRaw !== ''
       ? Math.max(0, Math.min(100, Number(prRaw)))
-      : (_custInfo?.points_rate !== null && _custInfo?.points_rate !== undefined ? Number(_custInfo.points_rate) : Number(_settings.loyalty_default_rate ?? 5));
-    const earnPts = pfRaw !== ''
+      : (_custInfo?.points_rate !== null && _custInfo?.points_rate !== undefined ? Number(_custInfo.points_rate) : Number(_settings.loyalty_default_rate ?? 5)));
+    const earnPts = !ptsEnabled ? 0 : (pfRaw !== ''
       ? Math.max(0, Number(pfRaw))
-      : Math.round(((eligible * (effRate / 100)) / ptVal) * 100) / 100;
+      : Math.round(((eligible * (effRate / 100)) / ptVal) * 100) / 100);
     const newPts = Math.max(0, Math.round((prevPts - redPts + earnPts) * 100) / 100);
     return {
       prev_balance: prevPts,
@@ -344,6 +417,25 @@
     };
   }
 
+  window.__clearRlvValidatedCoupon = function () { _validatedCoupon = null; };
+
+  window.getRlvInvoiceExtras = function (orderData = null) {
+    const loy = window.getRlvInvoiceLoyalty(orderData);
+    const cCode = String(orderData?.coupon_code || _validatedCoupon?.code || '').trim();
+    const cDisc = Number(orderData?.coupon_discount_amount ?? _validatedCoupon?.discount_amount ?? 0) || 0;
+    const pDisc = Number(orderData?.promo_discount_amount || 0) || 0;
+    const loyDisc = Number(orderData?.points_discount_amount ?? loy?.points_discount ?? 0) || 0;
+    const depApplied = Number(orderData?.deposit_applied ?? (document.getElementById('rlvApplyDeposit')?.value || 0)) || 0;
+    return {
+      coupon_code: cCode,
+      coupon_discount_amount: cDisc,
+      promo_discount_amount: pDisc,
+      points_discount_amount: loyDisc,
+      deposit_applied: depApplied,
+      loyalty: loy
+    };
+  };
+
   window.getRlvInvoiceLoyalty = function (orderData = null) {
     const snap = computeLoyaltySnapshot(orderData);
     if (!snap) return null;
@@ -353,6 +445,9 @@
 
   window.buildRlvLoyaltyInvoiceCardHtml = function (loy) {
     if (!loy) return '';
+    if (window.POSDocs && typeof window.POSDocs.renderLoyaltyCardHtml === 'function') {
+      return window.POSDocs.renderLoyaltyCardHtml(loy, 'ريال');
+    }
     const prevPts = Number(loy.prev_balance || 0);
     const redPts = Number(loy.points_redeemed || 0);
     const redDisc = Number(loy.points_discount || 0);
@@ -474,28 +569,48 @@
     const d = await r.json();
     if (st) {
       if (r.ok && d.valid) {
+        _validatedCoupon = { code, discount_amount: Number(d.discount_amount || 0) };
         st.style.color = '#16a34a';
         st.textContent = `✓ صالح — خصم ${money(d.discount_amount)} ريال`;
       } else {
+        _validatedCoupon = null;
         st.style.color = '#dc2626';
         st.textContent = `✕ ${d.error || 'كوبون غير صالح'}`;
       }
     }
   };
 
+  window.toggleRlvOrderPoints = function (enabled) {
+    const rateEl = document.getElementById('rlvPointsRate');
+    const fixEl = document.getElementById('rlvPointsFixed');
+    if (!enabled) {
+      if (rateEl) { rateEl.value = '0'; rateEl.disabled = true; }
+      if (fixEl) { fixEl.value = ''; fixEl.disabled = true; }
+    } else {
+      if (rateEl) { if (rateEl.value === '0') rateEl.value = ''; rateEl.disabled = false; }
+      if (fixEl) { fixEl.disabled = false; }
+    }
+    if (typeof window.updateRlvLoyaltyPreview === 'function') window.updateRlvLoyaltyPreview();
+  };
+
   window.enhanceOrderPayload = function (payload) {
     if (_rsvIdConverting) payload.reservation_id = _rsvIdConverting;
+    if (Array.isArray(_rsvItemIdsConverting) && _rsvItemIdsConverting.length) payload.reservation_item_ids = _rsvItemIdsConverting;
     const featOn = _settings.feature_promotions_loyalty !== false;
     const ad = Number(document.getElementById('rlvApplyDeposit')?.value || 0);
     if (ad > 0) payload.apply_deposit_amount = ad;
     if (!featOn) return;
     const cc = (document.getElementById('rlvCouponCode')?.value || '').trim().toUpperCase();
+    const ptsEnabled = document.getElementById('rlvOrderEnablePoints') ? document.getElementById('rlvOrderEnablePoints').checked : true;
     const pr = (document.getElementById('rlvPointsRate')?.value || '').trim();
     const pf = (document.getElementById('rlvPointsFixed')?.value || '').trim();
     const rp = Number(document.getElementById('rlvRedeemPoints')?.value || 0);
     if (cc) payload.coupon_code = cc;
-    if (pr !== '') payload.points_rate = Number(pr);
-    if (pf !== '') payload.points_fixed = Number(pf);
+    if (!ptsEnabled) { payload.points_rate = 0; }
+    else {
+      if (pr !== '') payload.points_rate = Number(pr);
+      if (pf !== '') payload.points_fixed = Number(pf);
+    }
     if (rp > 0) payload.redeem_points = rp;
   };
 
@@ -580,6 +695,8 @@
     const mode = qs.get('mode');
     const phone = qs.get('phone');
     const rsvId = Number(qs.get('reservation_id') || 0);
+    const rsvItemIdsParam = (qs.get('reservation_item_ids') || '').trim();
+    const rsvItemIdsList = rsvItemIdsParam ? rsvItemIdsParam.split(',').map(x => Number(x.trim())).filter(n => n > 0) : null;
     if (mode === 'reservation') window.setRlvMode('reservation');
     if (phone) {
       await window.lookupRlvCustomerByPhone(phone);
@@ -610,7 +727,10 @@
         }
         if (typeof cart !== 'undefined' && Array.isArray(cart)) {
           cart.length = 0;
-          for (const it of (r.items || []).filter(i => i.status === 'active')) {
+          _rsvItemIdsConverting = rsvItemIdsList;
+          const activeRsvItems = (r.items || []).filter(i => i.status === 'active');
+          const itemsToLoad = rsvItemIdsList ? activeRsvItems.filter(i => rsvItemIdsList.includes(Number(i.id))) : activeRsvItems;
+          for (const it of itemsToLoad) {
             cart.push({
               id: Number(it.product_id),
               product_id: Number(it.product_id),
@@ -631,6 +751,28 @@
     }
   }
 
+  function wrapResetOrderForm() {
+    if (typeof window.resetOrderForm !== 'function' || window.resetOrderForm.__rlvWrapped) return;
+    const orig = window.resetOrderForm;
+    const wrapped = function () {
+      const res = orig.apply(this, arguments);
+      _validatedCoupon = null;
+      _rsvIdConverting = null;
+      _rsvItemIdsConverting = null;
+      const ci = document.getElementById('rlvCouponCode'); if (ci) ci.value = '';
+      const cs = document.getElementById('rlvCouponStatus'); if (cs) cs.textContent = '';
+      const rp = document.getElementById('rlvRedeemPoints'); if (rp) rp.value = '';
+      const pf = document.getElementById('rlvPointsFixed'); if (pf) pf.value = '';
+      const ad = document.getElementById('rlvApplyDeposit'); if (ad) ad.value = '';
+      const bn = document.getElementById('rlvConvertingBanner'); if (bn) bn.style.display = 'none';
+      window.applyRlvOrderUiPrefs(true);
+      if (typeof window.updateRlvLoyaltyPreview === 'function') window.updateRlvLoyaltyPreview();
+      return res;
+    };
+    wrapped.__rlvWrapped = true;
+    window.resetOrderForm = wrapped;
+  }
+
   async function boot() {
     await loadSettingsAndWallets();
     injectTopSwitcher();
@@ -640,8 +782,10 @@
     refreshWalletDropdown();
     bindAutoPhoneLookup();
     wrapSubmitOrder();
+    wrapResetOrderForm();
+    window.applyRlvOrderUiPrefs(true);
     await prefillFromUrl();
-    setTimeout(() => { wrapSubmitOrder(); }, 800);
+    setTimeout(() => { wrapSubmitOrder(); wrapResetOrderForm(); window.applyRlvOrderUiPrefs(false); }, 800);
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);

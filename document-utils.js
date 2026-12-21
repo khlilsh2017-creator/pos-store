@@ -482,15 +482,39 @@
             </tbody>
         </table>
         <section class="pos-invoice-totals">
-            <div>المجموع قبل الخصومات: <strong dir="ltr">${fmtMoney(subtotal, currency)}</strong></div>
-            ${itemDiscountTotal ? `<div style="color:#dc2626;">خصم المنتجات: <strong dir="ltr">-${fmtMoney(itemDiscountTotal, currency)}</strong></div>` : ''}
-            ${discount ? `<div style="color:#dc2626;">خصم الإجمالي: <strong dir="ltr">-${fmtMoney(discount, currency)}</strong></div>` : ''}
+            ${(itemDiscountTotal > 0 || discount > 0 || Number(data.coupon_discount_amount || 0) > 0 || Number(data.promo_discount_amount || 0) > 0 || Number(data.points_discount_amount || data.loyalty?.points_discount || 0) > 0 || tax > 0 || additional > 0) ? `<div>المجموع قبل الخصومات: <strong dir="ltr">${fmtMoney(subtotal, currency)}</strong></div>` : ''}
+            ${itemDiscountTotal > 0 ? `<div style="color:#dc2626;">خصم المنتجات: <strong dir="ltr">-${fmtMoney(itemDiscountTotal, currency)}</strong></div>` : ''}
+            ${(() => {
+              const cCode = String(data.coupon_code || '').trim();
+              const cDisc = Number(data.coupon_discount_amount || 0);
+              const pDisc = Number(data.promo_discount_amount || 0);
+              const loyDisc = Number(data.points_discount_amount || data.loyalty?.points_discount || 0);
+              const manualDisc = Math.max(0, Number((Number(discount || 0) - cDisc - pDisc - loyDisc).toFixed(2)));
+              let h = '';
+              if (manualDisc > 0.001) h += `<div style="color:#dc2626;">خصم الإجمالي: <strong dir="ltr">-${fmtMoney(manualDisc, currency)}</strong></div>`;
+              if (cDisc > 0.001) h += `<div style="color:#0f766e;">خصم كوبون${cCode ? ` (${esc(cCode)})` : ''}: <strong dir="ltr">-${fmtMoney(cDisc, currency)}</strong></div>`;
+              if (pDisc > 0.001) h += `<div style="color:#0369a1;">خصم عرض ترويجي: <strong dir="ltr">-${fmtMoney(pDisc, currency)}</strong></div>`;
+              if (loyDisc > 0.001) h += `<div style="color:#7c3aed;">خصم نقاط الولاء: <strong dir="ltr">-${fmtMoney(loyDisc, currency)}</strong></div>`;
+              if (!h && discount > 0.001) h += `<div style="color:#dc2626;">خصم الإجمالي: <strong dir="ltr">-${fmtMoney(discount, currency)}</strong></div>`;
+              return h;
+            })()}
             ${tax ? `<div>الضريبة: <strong dir="ltr">${fmtMoney(tax, currency)}</strong></div>` : ''}
             ${additional ? `<div>رسوم التوصيل: <strong dir="ltr">${fmtMoney(additional, currency)}</strong></div>` : ''}
             <div class="grand">الإجمالي: <strong dir="ltr">${fmtMoney(total, currency)}</strong></div>
+            ${(() => {
+              const depApplied = Number(data.deposit_applied || 0);
+              if (depApplied <= 0.001) return '';
+              const remAfterDep = Math.max(0, Number((Number(total || 0) - depApplied).toFixed(2)));
+              return `<div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:6px;padding:5px 10px;margin-top:5px;color:#166534;">عربون مدفوع مسبقاً: <strong dir="ltr">-${fmtMoney(depApplied, currency)}</strong></div>
+                <div class="due" style="margin-top:4px;font-weight:800;">المتبقي للتحصيل عند الاستلام: <strong dir="ltr">${fmtMoney(remAfterDep, currency)}</strong></div>`;
+            })()}
             ${paid > 0 && !data.is_draft ? `<div>المدفوع: <strong dir="ltr">${fmtMoney(paid, currency)}</strong></div>` : ''}
             ${due > 0 && !data.is_draft && paid > 0 ? `<div class="due">المتبقي: <strong dir="ltr">${fmtMoney(due, currency)}</strong></div>` : ''}
         </section>
+        ${(() => {
+          const loy = data.loyalty || (typeof window.getRlvInvoiceLoyalty === 'function' ? window.getRlvInvoiceLoyalty() : null);
+          return renderLoyaltyCardHtml(loy, currency, options.printSettings || options);
+        })()}
         <footer>${esc(data.notes || identity.invoice_footer)}</footer>
     </div>`;
   }
@@ -787,6 +811,227 @@
   style.textContent = unifiedCss();
   document.head.appendChild(style);
 
+  const LOYALTY_CARD_STORAGE_KEY = 'pos_loyalty_card_design_v1';
+  const DEFAULT_LOYALTY_CARD_DESIGN = Object.freeze({
+    loyaltyCardEnabled: true,
+    loyaltyCardShowRate: true,
+    loyaltyCardShowPrevBalance: true,
+    loyaltyCardShowRedeemed: true,
+    loyaltyCardShowEarned: true,
+    loyaltyCardShowNextBalance: true,
+    loyaltyCardShowValueInMoney: true,
+    loyaltyCardShowHint: true,
+    loyaltyCardLayout: 'cards',
+    loyaltyCardBorderStyle: 'dashed',
+    loyaltyCardBorderWidth: 2,
+    loyaltyCardRadius: 10,
+    loyaltyCardAlign: 'center',
+    loyaltyCardFontSize: 12,
+    loyaltyCardBgColor: '#f5f3ff',
+    loyaltyCardBorderColor: '#7c3aed',
+    loyaltyCardAccentColor: '#5b21b6',
+    loyaltyCardTextColor: '#1e1b4b',
+    loyaltyCardEarnedColor: '#15803d',
+    loyaltyCardSummaryBg: '#ede9fe',
+    loyaltyCardTitle: '★ بطاقة نقاط الولاء والمكافآت',
+    loyaltyCardRateText: 'معدل الاحتساب: {rate}% من صافي الأصناف',
+    loyaltyCardPrevLabel: 'الرصيد السابق',
+    loyaltyCardRedeemedLabel: 'خُصمت الآن',
+    loyaltyCardEarnedLabel: 'نقاطك المكتسبة للاستخدام القادم *',
+    loyaltyCardUnitLabel: 'نقطة',
+    loyaltyCardSummaryTemplate: 'رصيدك المتاح للطلبية القادمة: {next} {unit} (بقيمة {next_money})',
+    loyaltyCardSummaryNoMoneyTemplate: 'رصيدك المتاح للطلبية القادمة: {next} {unit}',
+    loyaltyCardHintText: 'يمكنك استخدامها كخصم مباشر في طلبيتك القادمة!',
+    loyaltyCardPendingNote: '(* تُفعَّل النقاط الجديدة تلقائياً فور استلام الطلب)'
+  });
+
+  const LOYALTY_CARD_PRESETS = Object.freeze({
+    royal_purple: {
+      label: 'بنفسجي ملكي',
+      loyaltyCardLayout: 'cards', loyaltyCardBorderStyle: 'dashed', loyaltyCardBorderWidth: 2, loyaltyCardRadius: 10,
+      loyaltyCardBgColor: '#f5f3ff', loyaltyCardBorderColor: '#7c3aed', loyaltyCardAccentColor: '#5b21b6',
+      loyaltyCardTextColor: '#1e1b4b', loyaltyCardEarnedColor: '#15803d', loyaltyCardSummaryBg: '#ede9fe'
+    },
+    luxury_gold: {
+      label: 'ذهبي فاخر',
+      loyaltyCardLayout: 'cards', loyaltyCardBorderStyle: 'solid', loyaltyCardBorderWidth: 2, loyaltyCardRadius: 12,
+      loyaltyCardBgColor: '#fffbeb', loyaltyCardBorderColor: '#d97706', loyaltyCardAccentColor: '#92400e',
+      loyaltyCardTextColor: '#451a03', loyaltyCardEarnedColor: '#15803d', loyaltyCardSummaryBg: '#fef3c7'
+    },
+    emerald_green: {
+      label: 'أخضر زمردي',
+      loyaltyCardLayout: 'cards', loyaltyCardBorderStyle: 'solid', loyaltyCardBorderWidth: 2, loyaltyCardRadius: 10,
+      loyaltyCardBgColor: '#ecfdf5', loyaltyCardBorderColor: '#059669', loyaltyCardAccentColor: '#065f46',
+      loyaltyCardTextColor: '#064e3b', loyaltyCardEarnedColor: '#047857', loyaltyCardSummaryBg: '#d1fae5'
+    },
+    formal_blue: {
+      label: 'أزرق رسمي',
+      loyaltyCardLayout: 'list', loyaltyCardBorderStyle: 'solid', loyaltyCardBorderWidth: 1, loyaltyCardRadius: 8,
+      loyaltyCardBgColor: '#eff6ff', loyaltyCardBorderColor: '#2563eb', loyaltyCardAccentColor: '#1e40af',
+      loyaltyCardTextColor: '#0f172a', loyaltyCardEarnedColor: '#15803d', loyaltyCardSummaryBg: '#dbeafe'
+    },
+    thermal_compact: {
+      label: 'حراري مضغوط',
+      loyaltyCardLayout: 'compact', loyaltyCardBorderStyle: 'dashed', loyaltyCardBorderWidth: 1, loyaltyCardRadius: 4,
+      loyaltyCardFontSize: 11, loyaltyCardBgColor: '#ffffff', loyaltyCardBorderColor: '#111827',
+      loyaltyCardAccentColor: '#000000', loyaltyCardTextColor: '#000000', loyaltyCardEarnedColor: '#000000', loyaltyCardSummaryBg: '#f3f4f6'
+    }
+  });
+
+  function pickLoyaltyCardKeys(src) {
+    const out = {};
+    if (!src || typeof src !== 'object') return out;
+    Object.keys(DEFAULT_LOYALTY_CARD_DESIGN).forEach((k) => {
+      if (src[k] !== undefined) out[k] = src[k];
+    });
+    return out;
+  }
+
+  function getDefaultLoyaltyCardDesign() { return { ...DEFAULT_LOYALTY_CARD_DESIGN }; }
+
+  function getLoyaltyCardDesign(override = null) {
+    let saved = {};
+    try { saved = JSON.parse(localStorage.getItem(LOYALTY_CARD_STORAGE_KEY) || '{}') || {}; } catch (_) {}
+    return { ...DEFAULT_LOYALTY_CARD_DESIGN, ...saved, ...pickLoyaltyCardKeys(override) };
+  }
+
+  function saveLoyaltyCardDesign(design) {
+    const merged = { ...getLoyaltyCardDesign(), ...pickLoyaltyCardKeys(design) };
+    try { localStorage.setItem(LOYALTY_CARD_STORAGE_KEY, JSON.stringify(merged)); } catch (_) {}
+    return merged;
+  }
+
+  function renderLoyaltyCardHtml(loy, currency, cfg = null) {
+    if (!loy) return '';
+    const d = getLoyaltyCardDesign(cfg || {});
+    if (d.loyaltyCardEnabled === false) return '';
+    const prevPts = Number(loy.prev_balance || 0);
+    const redPts = Number(loy.points_redeemed || 0);
+    const redDisc = Number(loy.points_discount || 0);
+    const earnPts = Number(loy.points_earned || 0);
+    const ptVal = Number(loy.point_value || 1) || 1;
+    const rate = Number(loy.rate_applied || 0);
+    const nextPts = Number(loy.new_balance !== undefined ? loy.new_balance : Math.max(0, prevPts - redPts + earnPts));
+    if (prevPts <= 0 && redPts <= 0 && earnPts <= 0) return '';
+
+    const curr = currency || 'ريال';
+    const unit = String(d.loyaltyCardUnitLabel || 'نقطة').trim() || 'نقطة';
+    const fmtPts = (n) => Number.isInteger(n) ? String(n) : (Math.round(n * 100) / 100).toFixed(2).replace(/\.?0+$/, '');
+    const tokens = {
+      rate: String(rate),
+      prev: fmtPts(prevPts),
+      redeemed: fmtPts(redPts),
+      redeemed_money: fmtMoney(redDisc, curr),
+      earned: fmtPts(earnPts),
+      earned_money: fmtMoney(earnPts * ptVal, curr),
+      next: fmtPts(nextPts),
+      next_money: fmtMoney(nextPts * ptVal, curr),
+      unit,
+      currency: curr
+    };
+    const applyTpl = (tpl) => esc(String(tpl ?? '')).replace(/\{(rate|prev|redeemed|redeemed_money|earned|earned_money|next|next_money|unit|currency)\}/g, (_, k) => esc(tokens[k] ?? ''));
+
+    const isBw = Boolean(cfg?.bwMode);
+    const borderCol = isBw ? '#000000' : (d.loyaltyCardBorderColor || '#7c3aed');
+    const bg = isBw ? '#ffffff' : (d.loyaltyCardBgColor || '#f5f3ff');
+    const accent = isBw ? '#000000' : (d.loyaltyCardAccentColor || '#5b21b6');
+    const textCol = isBw ? '#000000' : (d.loyaltyCardTextColor || '#1e1b4b');
+    const earnedCol = isBw ? '#000000' : (d.loyaltyCardEarnedColor || '#15803d');
+    const redCol = isBw ? '#000000' : '#b91c1c';
+    const summaryBg = isBw ? '#f3f4f6' : (d.loyaltyCardSummaryBg || '#ede9fe');
+    const bStyle = ['dashed', 'solid', 'double', 'none'].includes(d.loyaltyCardBorderStyle) ? d.loyaltyCardBorderStyle : 'dashed';
+    const bWidth = Math.max(0, Math.min(6, Number(d.loyaltyCardBorderWidth ?? 2)));
+    const radius = Math.max(0, Math.min(24, Number(d.loyaltyCardRadius ?? 10)));
+    const fontSize = Math.max(9, Math.min(20, Number(d.loyaltyCardFontSize ?? 12)));
+    const align = ['center', 'right', 'left'].includes(d.loyaltyCardAlign) ? d.loyaltyCardAlign : 'center';
+    const layout = ['cards', 'compact', 'list', 'minimal'].includes(d.loyaltyCardLayout) ? d.loyaltyCardLayout : 'cards';
+    const borderCss = bStyle === 'none' || bWidth === 0 ? 'border:none;' : `border:${bWidth}px ${bStyle} ${borderCol};`;
+
+    const showRate = d.loyaltyCardShowRate !== false && rate > 0;
+    const showPrev = d.loyaltyCardShowPrevBalance !== false;
+    const showRed = d.loyaltyCardShowRedeemed !== false && redPts > 0;
+    const showEarn = d.loyaltyCardShowEarned !== false && earnPts > 0;
+    const showNext = d.loyaltyCardShowNextBalance !== false;
+    const showMoney = d.loyaltyCardShowValueInMoney !== false;
+    const showHint = d.loyaltyCardShowHint !== false;
+
+    const titleHtml = applyTpl(d.loyaltyCardTitle || '★ بطاقة نقاط الولاء والمكافآت');
+    const rateHtml = showRate ? `<span style="font-size:${Math.max(9, fontSize - 2)}px;color:${accent};font-weight:700;">${applyTpl(d.loyaltyCardRateText || 'معدل الاحتساب: {rate}% من صافي الأصناف')}</span>` : '';
+    const sumTpl = showMoney
+      ? (d.loyaltyCardSummaryTemplate || 'رصيدك المتاح للطلبية القادمة: {next} {unit} (بقيمة {next_money})')
+      : (d.loyaltyCardSummaryNoMoneyTemplate || 'رصيدك المتاح للطلبية القادمة: {next} {unit}');
+    const sumMainHtml = applyTpl(sumTpl);
+    const hintParts = [];
+    if (d.loyaltyCardHintText) hintParts.push(applyTpl(d.loyaltyCardHintText));
+    if (earnPts > 0 && d.loyaltyCardPendingNote) hintParts.push(applyTpl(d.loyaltyCardPendingNote));
+    const hintHtml = (showHint && hintParts.length)
+      ? `<div style="font-size:${Math.max(9, fontSize - 2)}px;opacity:0.84;margin-top:3px;text-align:${align};">${hintParts.join(' ')}</div>`
+      : '';
+
+    const entries = [];
+    if (showPrev) entries.push({ label: applyTpl(d.loyaltyCardPrevLabel || 'الرصيد السابق'), val: `${esc(tokens.prev)} ${esc(unit)}`, sub: showMoney && prevPts > 0 ? fmtMoney(prevPts * ptVal, curr) : '', color: textCol, bCol: isBw ? '#ccc' : '#e9d5ff' });
+    if (showRed) entries.push({ label: applyTpl(d.loyaltyCardRedeemedLabel || 'خُصمت الآن'), val: `-${esc(tokens.redeemed)}${showMoney ? ` (${esc(tokens.redeemed_money)})` : ''}`, sub: '', color: redCol, bCol: isBw ? '#ccc' : '#fecaca' });
+    if (showEarn) entries.push({ label: applyTpl(d.loyaltyCardEarnedLabel || 'نقاطك المكتسبة للاستخدام القادم *'), val: `+${esc(tokens.earned)} ${esc(unit)}`, sub: showMoney ? `≈ ${fmtMoney(earnPts * ptVal, curr)}` : '', color: earnedCol, bCol: isBw ? '#ccc' : '#bbf7d0' });
+
+    const wrapStyle = `margin:12px 0 6px;${borderCss}background:${bg};border-radius:${radius}px;padding:${layout === 'compact' ? '7px 9px' : '10px 12px'};color:${textCol};font-size:${fontSize}px;line-height:1.5;page-break-inside:avoid;`;
+
+    if (layout === 'minimal') {
+      return `<div dir="rtl" class="pos-loyalty-card" style="${wrapStyle}text-align:${align};">
+        <div style="font-weight:800;color:${accent};font-size:${fontSize + 1}px;margin-bottom:4px;">${titleHtml}</div>
+        ${showNext ? `<div style="font-weight:700;color:${accent};">${sumMainHtml}</div>` : ''}
+        ${showEarn ? `<div style="color:${earnedCol};font-weight:700;font-size:${Math.max(9, fontSize - 1)}px;">${applyTpl(d.loyaltyCardEarnedLabel || 'نقاطك المكتسبة')}: <span dir="ltr">+${esc(tokens.earned)} ${esc(unit)}</span>${showMoney ? ` (${esc(tokens.earned_money)})` : ''}</div>` : ''}
+        ${hintHtml}
+      </div>`;
+    }
+
+    if (layout === 'compact') {
+      const chips = entries.map((e) => `<span style="white-space:nowrap;">${e.label}: <strong dir="ltr" style="color:${e.color};">${e.val}</strong></span>`).join(' <span style="opacity:0.45;">|</span> ');
+      return `<div dir="rtl" class="pos-loyalty-card" style="${wrapStyle}text-align:${align};">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;border-bottom:1px solid ${isBw ? '#ccc' : borderCol + '40'};padding-bottom:3px;margin-bottom:4px;">
+          <strong style="color:${accent};font-size:${fontSize}px;">${titleHtml}</strong>
+          ${rateHtml}
+        </div>
+        ${chips ? `<div style="font-size:${Math.max(9, fontSize - 1)}px;margin-bottom:4px;display:flex;flex-wrap:wrap;gap:4px 8px;justify-content:${align === 'right' ? 'flex-start' : (align === 'left' ? 'flex-end' : 'center')};">${chips}</div>` : ''}
+        ${showNext ? `<div style="background:${summaryBg};border-radius:${Math.max(2, radius - 4)}px;padding:4px 7px;font-weight:800;color:${accent};font-size:${fontSize}px;">${sumMainHtml}</div>` : ''}
+        ${hintHtml}
+      </div>`;
+    }
+
+    if (layout === 'list') {
+      const rows = entries.map((e) => `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:4px 6px;border-bottom:1px dashed ${isBw ? '#d1d5db' : borderCol + '35'};font-size:${Math.max(9, fontSize - 1)}px;">
+        <span>${e.label}</span>
+        <strong dir="ltr" style="color:${e.color};">${e.val}${e.sub ? ` <small style="opacity:0.78;font-weight:600;">(${e.sub})</small>` : ''}</strong>
+      </div>`).join('');
+      return `<div dir="rtl" class="pos-loyalty-card" style="${wrapStyle}">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;border-bottom:1px solid ${isBw ? '#ccc' : borderCol + '55'};padding-bottom:5px;margin-bottom:4px;">
+          <strong style="color:${accent};font-size:${fontSize + 1}px;">${titleHtml}</strong>
+          ${rateHtml}
+        </div>
+        ${rows}
+        ${showNext ? `<div style="background:${summaryBg};border-radius:${Math.max(3, radius - 3)}px;padding:6px 9px;margin-top:6px;text-align:${align};font-weight:800;color:${accent};">${sumMainHtml}</div>` : ''}
+        ${hintHtml}
+      </div>`;
+    }
+
+    const boxes = entries.map((e) => `<div style="flex:1;min-width:86px;background:#fff;border:1px solid ${e.bCol};border-radius:${Math.max(3, radius - 2)}px;padding:6px;">
+      <div style="opacity:0.76;font-size:${Math.max(9, fontSize - 2)}px;">${e.label}</div>
+      <strong style="color:${e.color};font-size:${fontSize}px;" dir="ltr">${e.val}</strong>
+      ${e.sub ? `<div style="font-size:${Math.max(8, fontSize - 3)}px;opacity:0.78;" dir="ltr">${e.sub}</div>` : ''}
+    </div>`).join('');
+
+    return `<div dir="rtl" class="pos-loyalty-card" style="${wrapStyle}">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;border-bottom:1px solid ${isBw ? '#ccc' : borderCol + '45'};padding-bottom:6px;margin-bottom:8px;">
+        <strong style="color:${accent};font-size:${fontSize + 1.5}px;">${titleHtml}</strong>
+        ${rateHtml}
+      </div>
+      ${boxes ? `<div style="display:flex;flex-wrap:wrap;gap:7px;justify-content:space-between;text-align:${align};margin-bottom:8px;">${boxes}</div>` : ''}
+      ${showNext ? `<div style="background:${summaryBg};border-radius:${Math.max(3, radius - 2)}px;padding:7px 10px;text-align:${align};font-size:${fontSize + 0.5}px;">
+        <strong style="color:${accent};">${sumMainHtml}</strong>
+      </div>` : ''}
+      ${hintHtml}
+    </div>`;
+  }
+
   global.POSDocs = {
     PAPERS, paper, setPaper, selectedPaper, getIdentity, setIdentity, loadIdentity,
     printElement, exportPDF, exportImage, exportExcel, exportRowsExcel, installToolbar, target,
@@ -794,7 +1039,9 @@
     renderVoucher, printVoucherData, exportVoucherPDF, exportVoucherImage,
         renderStatement, printStatementData, exportStatementPDF, exportStatementImage,
     renderReport, reportElement, printReport, exportReportPDF, exportReportImage,
-    getPrintPreferences, setPrintPreferences, installPrintControls
+    getPrintPreferences, setPrintPreferences, installPrintControls,
+    getDefaultLoyaltyCardDesign, getLoyaltyCardDesign, saveLoyaltyCardDesign,
+    LOYALTY_CARD_PRESETS, renderLoyaltyCardHtml
 
   };
 

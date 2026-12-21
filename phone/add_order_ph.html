@@ -2353,7 +2353,7 @@
                 <span class="rate-display" id="order-rate-display">سعر: 1 = 1</span>
             </div>
 
-            <div class="summary-row">
+            <div class="summary-row" id="cart-discount-row">
                 <span class="label">الخصم</span>
                 <div class="discount-group">
                     <input type="number" id="cart-discount" value="0" min="0" step="0.01" onchange="updateTotals()" />
@@ -2933,6 +2933,88 @@
                             <span>🛡️ تفعيل المحرك الاحتياطي (ZXing) لتحسين القراءة</span>
                         </label>
                     </div>
+                </div>
+
+                <!-- خيارات الخصم والكوبون والنقاط في إنشاء الطلب -->
+                <div class="settings-card">
+                    <div class="settings-card-header">
+                        <i class="fas fa-tags text-primary"></i>
+                        <span>خيارات الخصم والكوبون ونقاط الولاء</span>
+                    </div>
+                    <div class="settings-row">
+                        <label class="toggle-switch-label">
+                            <input type="checkbox" id="setting-show-discount" onchange="onOrderUiPrefToggle('showDiscount', this.checked)" checked />
+                            <span>إظهار حقل الخصم في شاشة إنشاء الطلب</span>
+                        </label>
+                    </div>
+                    <div class="settings-row">
+                        <label class="toggle-switch-label">
+                            <input type="checkbox" id="setting-auto-enable-points" onchange="onOrderUiPrefToggle('autoEnablePoints', this.checked)" checked />
+                            <span>تفعيل نقاط الولاء تلقائياً لكل طلب جديد</span>
+                        </label>
+                    </div>
+                    <div class="settings-row">
+                        <label class="toggle-switch-label">
+                            <input type="checkbox" id="setting-show-coupon" onchange="onOrderUiPrefToggle('showCoupon', this.checked)" checked />
+                            <span>إظهار حقل استخدام كوبون الخصم</span>
+                        </label>
+                    </div>
+
+                    <!-- مصمم بطاقة نقاط الولاء في الفاتورة -->
+                    <details id="loyalty-designer-details" style="margin-top:10px;border:1px solid var(--border);border-radius:10px;padding:8px 10px;background:var(--bg-soft,rgba(124,58,237,0.04));">
+                        <summary style="cursor:pointer;font-weight:800;font-size:0.84rem;color:#6d28d9;list-style:none;">
+                            <i class="fas fa-star"></i> تخصيص تصميم ونصوص بطاقة نقاط الولاء في الفاتورة ▾
+                        </summary>
+                        <div style="margin-top:10px;display:flex;flex-direction:column;gap:8px;font-size:0.8rem;">
+                            <div id="loyalty-card-live-preview" style="background:#fff;border:1px solid var(--border);border-radius:8px;padding:6px;overflow:auto;"></div>
+                            <div style="display:flex;flex-wrap:wrap;gap:5px;">
+                                <button type="button" class="btn btn-xs btn-outline" onclick="applyPhoneLoyaltyPreset('royal_purple')" style="border-color:#7c3aed;color:#5b21b6;">بنفسجي</button>
+                                <button type="button" class="btn btn-xs btn-outline" onclick="applyPhoneLoyaltyPreset('luxury_gold')" style="border-color:#d97706;color:#92400e;">ذهبي</button>
+                                <button type="button" class="btn btn-xs btn-outline" onclick="applyPhoneLoyaltyPreset('emerald_green')" style="border-color:#059669;color:#065f46;">أخضر</button>
+                                <button type="button" class="btn btn-xs btn-outline" onclick="applyPhoneLoyaltyPreset('formal_blue')" style="border-color:#2563eb;color:#1e40af;">أزرق</button>
+                                <button type="button" class="btn btn-xs btn-outline" onclick="applyPhoneLoyaltyPreset('thermal_compact')" style="border-color:#111827;color:#111827;">حراري</button>
+                                <button type="button" class="btn btn-xs btn-outline" onclick="resetPhoneLoyaltyDesign()">افتراضي</button>
+                            </div>
+                            <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+                                <label class="toggle-switch-label"><input type="checkbox" id="lc-enabled" onchange="savePhoneLoyaltyDesign()" checked /><span>إظهار البطاقة</span></label>
+                                <label class="toggle-switch-label"><input type="checkbox" id="lc-show-rate" onchange="savePhoneLoyaltyDesign()" checked /><span>معدل الاحتساب</span></label>
+                                <label class="toggle-switch-label"><input type="checkbox" id="lc-show-prev" onchange="savePhoneLoyaltyDesign()" checked /><span>الرصيد السابق</span></label>
+                                <label class="toggle-switch-label"><input type="checkbox" id="lc-show-earned" onchange="savePhoneLoyaltyDesign()" checked /><span>النقاط المكتسبة</span></label>
+                                <label class="toggle-switch-label"><input type="checkbox" id="lc-show-next" onchange="savePhoneLoyaltyDesign()" checked /><span>شريط المتاح</span></label>
+                                <label class="toggle-switch-label"><input type="checkbox" id="lc-show-money" onchange="savePhoneLoyaltyDesign()" checked /><span>القيمة بالعملة</span></label>
+                                <label class="toggle-switch-label"><input type="checkbox" id="lc-show-hint" onchange="savePhoneLoyaltyDesign()" checked /><span>رسالة التوجيه</span></label>
+                                <label class="toggle-switch-label"><input type="checkbox" id="lc-show-redeemed" onchange="savePhoneLoyaltyDesign()" checked /><span>المخصوم الآن</span></label>
+                            </div>
+                            <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+                                <label>التخطيط<select id="lc-layout" class="input-field input-field-sm" onchange="savePhoneLoyaltyDesign()"><option value="cards">بطاقات</option><option value="compact">مضغوط</option><option value="list">قائمة</option><option value="minimal">مختصر</option></select></label>
+                                <label>الإطار<select id="lc-border-style" class="input-field input-field-sm" onchange="savePhoneLoyaltyDesign()"><option value="dashed">متقطع</option><option value="solid">متصل</option><option value="double">مزدوج</option><option value="none">بدون</option></select></label>
+                                <label>المحاذاة<select id="lc-align" class="input-field input-field-sm" onchange="savePhoneLoyaltyDesign()"><option value="center">توسيط</option><option value="right">يمين</option><option value="left">يسار</option></select></label>
+                                <label>حجم الخط<input type="number" id="lc-font-size" min="10" max="18" class="input-field input-field-sm" oninput="savePhoneLoyaltyDesign()" /></label>
+                                <label>سُمك الإطار<input type="number" id="lc-border-width" min="0" max="4" class="input-field input-field-sm" oninput="savePhoneLoyaltyDesign()" /></label>
+                                <label>استدارة<input type="number" id="lc-radius" min="0" max="20" class="input-field input-field-sm" oninput="savePhoneLoyaltyDesign()" /></label>
+                            </div>
+                            <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;">
+                                <label>الخلفية<input type="color" id="lc-bg" oninput="savePhoneLoyaltyDesign()" style="width:100%;height:30px;" /></label>
+                                <label>الإطار<input type="color" id="lc-border" oninput="savePhoneLoyaltyDesign()" style="width:100%;height:30px;" /></label>
+                                <label>العنوان<input type="color" id="lc-accent" oninput="savePhoneLoyaltyDesign()" style="width:100%;height:30px;" /></label>
+                                <label>النص<input type="color" id="lc-text" oninput="savePhoneLoyaltyDesign()" style="width:100%;height:30px;" /></label>
+                                <label>المكتسبة<input type="color" id="lc-earned" oninput="savePhoneLoyaltyDesign()" style="width:100%;height:30px;" /></label>
+                                <label>الشريط<input type="color" id="lc-sum-bg" oninput="savePhoneLoyaltyDesign()" style="width:100%;height:30px;" /></label>
+                            </div>
+                            <label>عنوان البطاقة<input type="text" id="lc-title" class="input-field input-field-sm" oninput="savePhoneLoyaltyDesign()" /></label>
+                            <label>نص معدل الاحتساب (يدعم {rate})<input type="text" id="lc-rate-text" class="input-field input-field-sm" oninput="savePhoneLoyaltyDesign()" /></label>
+                            <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+                                <label>تسمية السابق<input type="text" id="lc-prev-label" class="input-field input-field-sm" oninput="savePhoneLoyaltyDesign()" /></label>
+                                <label>تسمية المكتسبة<input type="text" id="lc-earned-label" class="input-field input-field-sm" oninput="savePhoneLoyaltyDesign()" /></label>
+                                <label>تسمية المخصوم<input type="text" id="lc-redeemed-label" class="input-field input-field-sm" oninput="savePhoneLoyaltyDesign()" /></label>
+                                <label>وحدة النقاط<input type="text" id="lc-unit-label" class="input-field input-field-sm" oninput="savePhoneLoyaltyDesign()" /></label>
+                            </div>
+                            <label>سطر الرصيد المتاح (يدعم {next} {unit} {next_money})<input type="text" id="lc-summary-tpl" class="input-field input-field-sm" oninput="savePhoneLoyaltyDesign()" /></label>
+                            <label>سطر الرصيد بدون العملة<input type="text" id="lc-summary-nomoney-tpl" class="input-field input-field-sm" oninput="savePhoneLoyaltyDesign()" /></label>
+                            <label>رسالة التوجيه<input type="text" id="lc-hint-text" class="input-field input-field-sm" oninput="savePhoneLoyaltyDesign()" /></label>
+                            <label>ملاحظة تفعيل النقاط المعلقة<input type="text" id="lc-pending-note" class="input-field input-field-sm" oninput="savePhoneLoyaltyDesign()" /></label>
+                        </div>
+                    </details>
                 </div>
 
                 <!-- إعدادات إضافية -->
@@ -3605,8 +3687,130 @@
             if (archivedCheckbox) archivedCheckbox.checked = !!showArchivedProducts;
             const inventoriedCheckbox = document.getElementById('setting-show-inventoried');
             if (inventoriedCheckbox) inventoriedCheckbox.checked = !!showInventoriedProducts;
+            if (typeof window.getAddOrderUiPrefs === 'function') {
+                const uiPrefs = window.getAddOrderUiPrefs();
+                const dChk = document.getElementById('setting-show-discount');
+                const pChk = document.getElementById('setting-auto-enable-points');
+                const cChk = document.getElementById('setting-show-coupon');
+                if (dChk) dChk.checked = uiPrefs.showDiscount !== false;
+                if (pChk) pChk.checked = uiPrefs.autoEnablePoints !== false;
+                if (cChk) cChk.checked = uiPrefs.showCoupon !== false;
+            }
+            syncPhoneLoyaltyDesignerUI();
             syncCamSettingsUI();
             openModal('settings-modal');
+        }
+
+        function onOrderUiPrefToggle(key, checked) {
+            if (typeof window.setAddOrderUiPrefs === 'function') {
+                window.setAddOrderUiPrefs({ [key]: Boolean(checked) });
+            }
+            const labels = {
+                showDiscount: checked ? 'تم إظهار حقل الخصم' : 'تم إخفاء حقل الخصم',
+                autoEnablePoints: checked ? 'سيتم تفعيل النقاط تلقائياً لكل طلب جديد' : 'تم إيقاف التفعيل التلقائي للنقاط',
+                showCoupon: checked ? 'تم إظهار حقل استخدام الكوبون' : 'تم إخفاء حقل استخدام الكوبون'
+            };
+            showToast(labels[key] || 'تم حفظ الإعداد', 'info');
+        }
+
+        const SAMPLE_PHONE_LOYALTY = { prev_balance: 0, points_redeemed: 0, points_discount: 0, points_earned: 250, rate_applied: 5, point_value: 1, new_balance: 250 };
+
+        function syncPhoneLoyaltyDesignerUI(overrideDesign = null) {
+            if (!window.POSDocs?.getLoyaltyCardDesign) return;
+            const d = overrideDesign || POSDocs.getLoyaltyCardDesign();
+            const setChk = (id, v) => { const el = document.getElementById(id); if (el) el.checked = v !== false; };
+            const setVal = (id, v) => { const el = document.getElementById(id); if (el && v !== undefined) el.value = String(v); };
+            setChk('lc-enabled', d.loyaltyCardEnabled);
+            setChk('lc-show-rate', d.loyaltyCardShowRate);
+            setChk('lc-show-prev', d.loyaltyCardShowPrevBalance);
+            setChk('lc-show-earned', d.loyaltyCardShowEarned);
+            setChk('lc-show-next', d.loyaltyCardShowNextBalance);
+            setChk('lc-show-money', d.loyaltyCardShowValueInMoney);
+            setChk('lc-show-hint', d.loyaltyCardShowHint);
+            setChk('lc-show-redeemed', d.loyaltyCardShowRedeemed);
+            setVal('lc-layout', d.loyaltyCardLayout);
+            setVal('lc-border-style', d.loyaltyCardBorderStyle);
+            setVal('lc-align', d.loyaltyCardAlign);
+            setVal('lc-font-size', d.loyaltyCardFontSize);
+            setVal('lc-border-width', d.loyaltyCardBorderWidth);
+            setVal('lc-radius', d.loyaltyCardRadius);
+            setVal('lc-bg', d.loyaltyCardBgColor);
+            setVal('lc-border', d.loyaltyCardBorderColor);
+            setVal('lc-accent', d.loyaltyCardAccentColor);
+            setVal('lc-text', d.loyaltyCardTextColor);
+            setVal('lc-earned', d.loyaltyCardEarnedColor);
+            setVal('lc-sum-bg', d.loyaltyCardSummaryBg);
+            setVal('lc-title', d.loyaltyCardTitle);
+            setVal('lc-rate-text', d.loyaltyCardRateText);
+            setVal('lc-prev-label', d.loyaltyCardPrevLabel);
+            setVal('lc-earned-label', d.loyaltyCardEarnedLabel);
+            setVal('lc-redeemed-label', d.loyaltyCardRedeemedLabel);
+            setVal('lc-unit-label', d.loyaltyCardUnitLabel);
+            setVal('lc-summary-tpl', d.loyaltyCardSummaryTemplate);
+            setVal('lc-summary-nomoney-tpl', d.loyaltyCardSummaryNoMoneyTemplate);
+            setVal('lc-hint-text', d.loyaltyCardHintText);
+            setVal('lc-pending-note', d.loyaltyCardPendingNote);
+            const prevBox = document.getElementById('loyalty-card-live-preview');
+            if (prevBox && POSDocs.renderLoyaltyCardHtml) {
+                prevBox.innerHTML = POSDocs.renderLoyaltyCardHtml(SAMPLE_PHONE_LOYALTY, 'ريال', d) || '<div style="text-align:center;color:#94a3b8;font-size:0.78rem;">البطاقة مخفية</div>';
+            }
+        }
+
+        function savePhoneLoyaltyDesign() {
+            if (!window.POSDocs?.saveLoyaltyCardDesign) return;
+            const chk = (id) => Boolean(document.getElementById(id)?.checked);
+            const val = (id) => document.getElementById(id)?.value ?? '';
+            const saved = POSDocs.saveLoyaltyCardDesign({
+                loyaltyCardEnabled: chk('lc-enabled'),
+                loyaltyCardShowRate: chk('lc-show-rate'),
+                loyaltyCardShowPrevBalance: chk('lc-show-prev'),
+                loyaltyCardShowEarned: chk('lc-show-earned'),
+                loyaltyCardShowNextBalance: chk('lc-show-next'),
+                loyaltyCardShowValueInMoney: chk('lc-show-money'),
+                loyaltyCardShowHint: chk('lc-show-hint'),
+                loyaltyCardShowRedeemed: chk('lc-show-redeemed'),
+                loyaltyCardLayout: val('lc-layout') || 'cards',
+                loyaltyCardBorderStyle: val('lc-border-style') || 'dashed',
+                loyaltyCardAlign: val('lc-align') || 'center',
+                loyaltyCardFontSize: Number(val('lc-font-size') || 12),
+                loyaltyCardBorderWidth: Number(val('lc-border-width') ?? 2),
+                loyaltyCardRadius: Number(val('lc-radius') ?? 10),
+                loyaltyCardBgColor: val('lc-bg') || '#f5f3ff',
+                loyaltyCardBorderColor: val('lc-border') || '#7c3aed',
+                loyaltyCardAccentColor: val('lc-accent') || '#5b21b6',
+                loyaltyCardTextColor: val('lc-text') || '#1e1b4b',
+                loyaltyCardEarnedColor: val('lc-earned') || '#15803d',
+                loyaltyCardSummaryBg: val('lc-sum-bg') || '#ede9fe',
+                loyaltyCardTitle: val('lc-title'),
+                loyaltyCardRateText: val('lc-rate-text'),
+                loyaltyCardPrevLabel: val('lc-prev-label'),
+                loyaltyCardEarnedLabel: val('lc-earned-label'),
+                loyaltyCardRedeemedLabel: val('lc-redeemed-label'),
+                loyaltyCardUnitLabel: val('lc-unit-label'),
+                loyaltyCardSummaryTemplate: val('lc-summary-tpl'),
+                loyaltyCardSummaryNoMoneyTemplate: val('lc-summary-nomoney-tpl'),
+                loyaltyCardHintText: val('lc-hint-text'),
+                loyaltyCardPendingNote: val('lc-pending-note')
+            });
+            const prevBox = document.getElementById('loyalty-card-live-preview');
+            if (prevBox && POSDocs.renderLoyaltyCardHtml) {
+                prevBox.innerHTML = POSDocs.renderLoyaltyCardHtml(SAMPLE_PHONE_LOYALTY, 'ريال', saved) || '<div style="text-align:center;color:#94a3b8;font-size:0.78rem;">البطاقة مخفية</div>';
+            }
+        }
+
+        function applyPhoneLoyaltyPreset(key) {
+            const p = window.POSDocs?.LOYALTY_CARD_PRESETS?.[key];
+            if (!p) return;
+            const saved = POSDocs.saveLoyaltyCardDesign(p);
+            syncPhoneLoyaltyDesignerUI(saved);
+            showToast(`تم تطبيق قالب: ${p.label}`, 'info');
+        }
+
+        function resetPhoneLoyaltyDesign() {
+            if (!window.POSDocs?.getDefaultLoyaltyCardDesign) return;
+            const saved = POSDocs.saveLoyaltyCardDesign(POSDocs.getDefaultLoyaltyCardDesign());
+            syncPhoneLoyaltyDesignerUI(saved);
+            showToast('تمت استعادة التصميم الافتراضي لبطاقة النقاط', 'info');
         }
 
         function onSoundToggle(checked) {
@@ -6775,7 +6979,7 @@
                 showToast(`✅ ${editingOrderId ? 'تم تحديث' : 'تم حفظ'} الطلب ${orderId || ''}`, 'success', { sound: false });
             }
 
-            pendingInvoiceSnapshot = captureInvoiceSnapshot(orderId || payload.client_request_id);
+            pendingInvoiceSnapshot = captureInvoiceSnapshot(orderId || payload.client_request_id, data);
             pendingInvoiceIsDraft = false;   // ✅ تأكيد أنها فاتورة طلب وليست مسودة
 
             if (currentDraftId) {
@@ -6830,7 +7034,7 @@
     }
 }
 
-        function captureInvoiceSnapshot(orderId = null) {
+        function captureInvoiceSnapshot(orderId = null, serverData = null) {
             const fieldIds = [
                 'order-currency-select', 'cart-discount', 'discount-type', 'deliveryFee',
                 'deliveryFeePayment', 'payment-method', 'wallet-currency-select', 'paid-amount',
@@ -6842,11 +7046,22 @@
                 const el = document.getElementById(id);
                 if (el) fields[id] = el.value;
             });
+            const rlvExtras = typeof window.getRlvInvoiceExtras === 'function'
+                ? window.getRlvInvoiceExtras(serverData)
+                : {
+                    coupon_code: serverData?.coupon_code || '',
+                    coupon_discount_amount: Number(serverData?.coupon_discount_amount || 0),
+                    promo_discount_amount: Number(serverData?.promo_discount_amount || 0),
+                    points_discount_amount: Number(serverData?.points_discount_amount || serverData?.loyalty?.points_discount || 0),
+                    deposit_applied: Number(serverData?.deposit_applied || 0),
+                    loyalty: serverData?.loyalty || null
+                };
             return {
                 orderId: orderId || document.getElementById('display-order-id')?.innerText || 'جديد',
                 cart: JSON.parse(JSON.stringify(cart)),
                 customer: selectedCustomerData ? JSON.parse(JSON.stringify(selectedCustomerData)) : null,
-                fields
+                fields,
+                rlvExtras
             };
         }
 
@@ -6922,7 +7137,9 @@
                 if (orderIdEl) orderIdEl.innerText = snapshot.orderId || 'جديد';
 
                 // لا يتم انتظار هذه العملية ولا تُبقي النموذج في حالة الحفظ.
+                window.__activeInvoiceRlvExtras = snapshot.rlvExtras || null;
                 void printOrderSummary(isDraft, action).catch(err => console.error('Invoice generation error:', err)).finally(() => {
+                    window.__activeInvoiceRlvExtras = null;
                     setInvoiceModalLoading(false);
                     closeModal('invoice-choice-modal');
                     cart = previousCart;
@@ -7040,6 +7257,18 @@
                         gross_subtotal: cart.reduce((sum, item) => sum + (Number(item.price || 0) * Number(item.quantity || 0)), 0) / rate,
                         subtotal,
                         discount: discountAmount,
+                        ...(() => {
+                            const rlvExt = window.__activeInvoiceRlvExtras
+                                || (typeof window.getRlvInvoiceExtras === 'function' ? window.getRlvInvoiceExtras() : {});
+                            return {
+                                coupon_code: rlvExt.coupon_code || '',
+                                coupon_discount_amount: Number(rlvExt.coupon_discount_amount || 0),
+                                promo_discount_amount: Number(rlvExt.promo_discount_amount || 0),
+                                points_discount_amount: Number(rlvExt.points_discount_amount || 0),
+                                deposit_applied: Number(rlvExt.deposit_applied || 0),
+                                loyalty: rlvExt.loyalty || (typeof window.getRlvInvoiceLoyalty === 'function' ? window.getRlvInvoiceLoyalty() : null)
+                            };
+                        })(),
                         additional: feePaidWithOrder ? fee : 0,
                         delivery_fee: fee,
                         total,
@@ -7160,10 +7389,18 @@
                                             <td style="padding:10px; text-align:right; border-bottom:1px solid #e2e8f0;">المجموع:</td>
                                             <td style="padding:10px; text-align:left; border-bottom:1px solid #e2e8f0;" dir="ltr">${formatPosMoney(subtotal)} ${currencyCode}</td>
                                         </tr>
-                                        <tr>
-                                            <td style="padding:10px; text-align:right; border-bottom:1px solid #e2e8f0; color:#dc2626;">الخصم الكلي:</td>
-                                            <td style="padding:10px; text-align:left; border-bottom:1px solid #e2e8f0; color:#dc2626;" dir="ltr">${formatPosMoney(discountAmount)} ${currencyCode}</td>
-                                        </tr>
+                                        ${(() => {
+                                            const rlvExt = window.__activeInvoiceRlvExtras || (typeof window.getRlvInvoiceExtras === 'function' ? window.getRlvInvoiceExtras() : {});
+                                            const cDisc = Number(rlvExt.coupon_discount_amount || 0);
+                                            const pDisc = Number(rlvExt.points_discount_amount || 0);
+                                            const depApp = Number(rlvExt.deposit_applied || 0);
+                                            let h = '';
+                                            if (discountAmount > 0.001) h += `<tr><td style="padding:10px; text-align:right; border-bottom:1px solid #e2e8f0; color:#dc2626;">الخصم:</td><td style="padding:10px; text-align:left; border-bottom:1px solid #e2e8f0; color:#dc2626;" dir="ltr">-${formatPosMoney(discountAmount)} ${currencyCode}</td></tr>`;
+                                            if (cDisc > 0.001) h += `<tr><td style="padding:10px; text-align:right; border-bottom:1px solid #e2e8f0; color:#0f766e;">خصم كوبون (${escapeHTML(rlvExt.coupon_code || '')}):</td><td style="padding:10px; text-align:left; border-bottom:1px solid #e2e8f0; color:#0f766e;" dir="ltr">-${formatPosMoney(cDisc)} ${currencyCode}</td></tr>`;
+                                            if (pDisc > 0.001) h += `<tr><td style="padding:10px; text-align:right; border-bottom:1px solid #e2e8f0; color:#7c3aed;">خصم نقاط الولاء:</td><td style="padding:10px; text-align:left; border-bottom:1px solid #e2e8f0; color:#7c3aed;" dir="ltr">-${formatPosMoney(pDisc)} ${currencyCode}</td></tr>`;
+                                            if (depApp > 0.001) h += `<tr><td style="padding:10px; text-align:right; border-bottom:1px solid #e2e8f0; color:#15803d;">عربون مدفوع مسبقاً:</td><td style="padding:10px; text-align:left; border-bottom:1px solid #e2e8f0; color:#15803d;" dir="ltr">-${formatPosMoney(depApp)} ${currencyCode}</td></tr>`;
+                                            return h;
+                                        })()}
                                         <tr>
                                             <td style="padding:10px; text-align:right; border-bottom:1px solid #e2e8f0;">رسوم التوصيل:</td>
                                             <td style="padding:10px; text-align:left; border-bottom:1px solid #e2e8f0;" dir="ltr">${formatPosMoney(fee, 2)} ${currencyCode}</td>
@@ -7177,7 +7414,10 @@
                             </tr>
                         </table>
                         
-                        ${typeof window.buildRlvLoyaltyInvoiceCardHtml === 'function' ? window.buildRlvLoyaltyInvoiceCardHtml(typeof window.getRlvInvoiceLoyalty === 'function' ? window.getRlvInvoiceLoyalty() : null) : ''}
+                        ${(() => {
+                            const loy = window.__activeInvoiceRlvExtras?.loyalty || (typeof window.getRlvInvoiceLoyalty === 'function' ? window.getRlvInvoiceLoyalty() : null);
+                            return typeof window.buildRlvLoyaltyInvoiceCardHtml === 'function' ? window.buildRlvLoyaltyInvoiceCardHtml(loy) : '';
+                        })()}
                         <div style="text-align:center; font-size:1rem; color:#475569; margin-top:30px; border-top:1px solid #e2e8f0; padding-top:15px;">
                             شكراً لتعاملكم معنا
                         </div>
