@@ -146,9 +146,10 @@
           box.dataset.rlvOrigDisp = box.style.display || '';
           box.dataset.rlvHidden = '1';
         }
-        box.style.display = 'none';
+        box.style.setProperty('display', 'none', 'important');
       } else if (box.dataset.rlvHidden === '1') {
-        box.style.display = box.dataset.rlvOrigDisp || '';
+        if (box.dataset.rlvOrigDisp) box.style.setProperty('display', box.dataset.rlvOrigDisp);
+        else box.style.removeProperty('display');
         delete box.dataset.rlvHidden;
         delete box.dataset.rlvOrigDisp;
       }
@@ -350,7 +351,19 @@
       br.className = _mode === 'reservation' ? 'btn btn-warning btn-sm' : 'btn btn-outline btn-sm';
     }
     if (eo) eo.style.display = _mode === 'order' ? 'block' : 'none';
-    if (er) er.style.display = _mode === 'reservation' ? 'block' : 'none';
+    if (er) {
+      er.style.display = _mode === 'reservation' ? 'block' : 'none';
+      if (_mode === 'reservation') {
+        const topBar = document.getElementById('rlvTopBar');
+        if (topBar && topBar.parentElement && er.parentElement !== topBar.parentElement) {
+          er.style.cssText = 'display:block;background:var(--card-bg,var(--surface,#fff));border:2px solid #f59e0b;border-radius:12px;padding:12px;margin:0 0 12px 0;box-shadow:0 3px 12px rgba(245,158,11,0.12);';
+          topBar.parentElement.insertBefore(er, topBar.nextSibling);
+        }
+      } else {
+        const panel = document.getElementById('rlvOrderPanel');
+        if (panel && er.parentElement !== panel) panel.appendChild(er);
+      }
+    }
     if (hint) {
       hint.innerHTML = _mode === 'reservation'
         ? '<span style="color:#d97706;">وضع الحجز نشط: أُخفيت إعدادات التوصيل — اختر طريقة دفع العربون بالأسفل أو بدون عربون</span>'
@@ -675,9 +688,69 @@
     toast(data.appended
       ? `تمت إضافة الأصناف للحجز المفتوح ${data.reservation?.reservation_number || ''}${vInfo}`
       : `تم حفظ الحجز ${data.reservation?.reservation_number || ''} وإشعار الموظفين${vInfo}`, 'success');
-    if (typeof clearCart === 'function') clearCart();
+    const savedItems = itemsRaw.map(it => ({ product_name: it.product_name || it.name || 'منتج', quantity: Number(it.quantity || 1), unit_price: Number(it.unit_price || it.price || 0) }));
+    const rsvObj = data.reservation || { reservation_number: 'حجز جديد', customer_name: cName, customer_phone: cPhone, customer_address: cAddr, deposit_amount: deposit_amount, total_amount: savedItems.reduce((s, x) => s + x.quantity * x.unit_price, 0), status: payload.confirm_now ? 'confirmed' : 'pending_reserve' };
+    const vchObj = data.voucher || null;
+    try { if (typeof window.resetOrderForm === 'function') window.resetOrderForm(); } catch (_) {}
+    try { if (typeof window.clearCustomerData === 'function') window.clearCustomerData(); } catch (_) {}
+    try { if (typeof window.clearCustomerSummary === 'function') window.clearCustomerSummary(); } catch (_) {}
+    try { if (typeof cart !== 'undefined' && Array.isArray(cart)) { cart.length = 0; if (typeof renderCart === 'function') renderCart(); } } catch (_) {}
+    const depEl = document.getElementById('rlvRsvDeposit'); if (depEl) depEl.value = '';
+    const refEl = document.getElementById('rlvRsvRefNo'); if (refEl) refEl.value = '';
     setRlvDepositMethod('none');
+    _custInfo = null;
+    const badge = document.getElementById('rlvCustBadge'); if (badge) badge.textContent = '';
+    if (typeof window.printRlvReservationReceipt === 'function') {
+      setTimeout(() => {
+        if (confirm(`تم حفظ الحجز ${rsvObj.reservation_number || ''} بنجاح!\nهل تريد طباعة إيصال الحجز الآن؟`)) {
+          window.printRlvReservationReceipt(rsvObj, vchObj, savedItems);
+        }
+      }, 120);
+    }
   }
+
+  window.getRlvMode = function () { return _mode; };
+  window.getRlvDraftState = function () {
+    return {
+      mode: _mode,
+      depositMethod: _depMethod,
+      depositAmount: Number(document.getElementById('rlvRsvDeposit')?.value || 0),
+      depositWalletId: document.getElementById('rlvRsvWallet')?.value || '',
+      depositRefNo: document.getElementById('rlvRsvRefNo')?.value || '',
+      rsvHours: document.getElementById('rlvRsvHours')?.value || ''
+    };
+  };
+  window.applyRlvDraftState = function (d) {
+    if (!d) return;
+    window.setRlvMode(d.mode === 'reservation' ? 'reservation' : 'order');
+    if (d.mode === 'reservation') {
+      window.setRlvDepositMethod(d.depositMethod || 'none');
+      const a = document.getElementById('rlvRsvDeposit'); if (a && d.depositAmount > 0) a.value = d.depositAmount;
+      const w = document.getElementById('rlvRsvWallet'); if (w && d.depositWalletId) w.value = d.depositWalletId;
+      const r = document.getElementById('rlvRsvRefNo'); if (r && d.depositRefNo) r.value = d.depositRefNo;
+      const h = document.getElementById('rlvRsvHours'); if (h && d.rsvHours !== undefined) h.value = d.rsvHours;
+    }
+  };
+  window.printRlvReservationReceipt = function (rsv, voucher = null, items = null) {
+    if (!rsv) return;
+    const list = Array.isArray(items) && items.length ? items : (Array.isArray(rsv.items) ? rsv.items : []);
+    const total = Number(rsv.total_amount || list.reduce((s, it) => s + Number(it.quantity || 1) * Number(it.unit_price || 0), 0));
+    const deposit = Number(rsv.deposit_amount || voucher?.amount || 0);
+    const remaining = Math.max(0, total - deposit);
+    const hasDep = deposit > 0.001;
+    const shopName = localStorage.getItem('shop_name') || 'ابن المختار للأدوات المنزلية';
+    const shopPhone = localStorage.getItem('shop_phone') || '';
+    const payText = voucher?.payment_method === 'wallet' ? 'محفظة إلكترونية' : (voucher?.payment_method === 'cash' ? 'نقداً (الصندوق)' : (rsv.deposit_paid_method === 'wallet' ? 'محفظة إلكترونية' : (hasDep ? 'نقداً' : '—')));
+    const vNo = voucher?.voucher_number || '';
+    const rowsHtml = list.map((it, idx) => {
+      const q = Number(it.quantity || 1);
+      const p = Number(it.unit_price || 0);
+      return `<tr><td style="padding:6px;border:1px solid #cbd5e1;text-align:center;">${idx + 1}</td><td style="padding:6px;border:1px solid #cbd5e1;">${esc(it.product_name || it.name || 'منتج')}</td><td style="padding:6px;border:1px solid #cbd5e1;text-align:center;">${q}</td><td style="padding:6px;border:1px solid #cbd5e1;text-align:center;">${money(p)}</td><td style="padding:6px;border:1px solid #cbd5e1;text-align:center;font-weight:700;">${money(q * p)}</td></tr>`;
+    }).join('');
+    const html = `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>إيصال حجز ${esc(rsv.reservation_number || '')}</title><style>body{font-family:Cairo,Tahoma,sans-serif;direction:rtl;margin:16px;color:#0f172a;background:#fff}.box{max-width:480px;margin:0 auto;border:2px dashed #d97706;border-radius:12px;padding:16px;background:#fffbeb}.head{text-align:center;border-bottom:2px solid #d97706;padding-bottom:10px;margin-bottom:12px}.badge{display:inline-block;padding:4px 12px;border-radius:999px;font-weight:800;font-size:13px;background:${hasDep ? '#dcfce7' : '#fee2e2'};color:${hasDep ? '#166534' : '#991b1b'};margin-top:6px}.meta{background:#fff;border:1px solid #fde68a;border-radius:8px;padding:10px;font-size:13px;line-height:1.7;margin-bottom:12px}table{width:100%;border-collapse:collapse;background:#fff;font-size:12.5px;margin-bottom:12px}th{background:#fef3c7;padding:6px;border:1px solid #cbd5e1}.tot{background:#fff;border:1px solid #f59e0b;border-radius:8px;padding:10px;font-size:14px;line-height:1.8}.tot .rem{font-size:16px;font-weight:900;color:#b45309;border-top:1px dashed #cbd5e1;margin-top:6px;padding-top:6px}.foot{text-align:center;font-size:11px;color:#64748b;margin-top:12px}@media print{.no-print{display:none!important}body{margin:0}}</style></head><body><div class="box"><div class="head"><h2 style="margin:0;color:#92400e;">🔖 إيصال حجز منتج</h2><div style="font-weight:700;margin-top:3px;">${esc(shopName)}${shopPhone ? ' — ' + esc(shopPhone) : ''}</div><div style="font-size:13px;margin-top:4px;">رقم الحجز: <strong dir="ltr">${esc(rsv.reservation_number || '')}</strong></div><div class="badge">${hasDep ? '✅ مدفوع عربون' : '⏳ حجز بدون عربون'}</div></div><div class="meta"><div><strong>العميل:</strong> ${esc(rsv.customer_name || 'عميل')}</div>${rsv.customer_phone ? `<div><strong>الهاتف:</strong> <span dir="ltr">${esc(rsv.customer_phone)}</span></div>` : ''}${rsv.customer_address ? `<div><strong>العنوان:</strong> ${esc(rsv.customer_address)}</div>` : ''}<div><strong>التاريخ:</strong> ${new Date(rsv.created_at || Date.now()).toLocaleString('ar-YE-u-ca-gregory-nu-latn')}</div><div><strong>الحالة:</strong> ${rsv.status === 'confirmed' ? 'مؤكد (الكمية محجوزة)' : 'قيد الانتظار'}</div></div><table><thead><tr><th>#</th><th>الصنف</th><th>الكمية</th><th>السعر</th><th>الإجمالي</th></tr></thead><tbody>${rowsHtml || '<tr><td colspan="5" style="text-align:center;padding:8px;">—</td></tr>'}</tbody></table><div class="tot"><div style="display:flex;justify-content:space-between;"><span>إجمالي قيمة الحجز:</span><strong dir="ltr">${money(total)} ريال</strong></div><div style="display:flex;justify-content:space-between;color:${hasDep ? '#15803d' : '#64748b'};"><span>العربون المدفوع${hasDep ? ' (' + payText + (vNo ? ' · ' + esc(vNo) : '') + ')' : ''}:</span><strong dir="ltr">${hasDep ? '-' + money(deposit) : '0.00'} ريال</strong></div><div class="rem" style="display:flex;justify-content:space-between;"><span>المتبقي عند الاستلام:</span><strong dir="ltr">${money(remaining)} ريال</strong></div></div>${rsv.notes ? `<div style="font-size:12px;margin-top:8px;"><strong>ملاحظات:</strong> ${esc(rsv.notes)}</div>` : ''}<div class="foot">هذا إيصال حجز وليس فاتورة بيع نهائية — يُخصم العربون تلقائياً عند تحويل الحجز لطلب توصيل.<br/><button class="no-print" onclick="window.print()" style="margin-top:8px;padding:7px 16px;background:#d97706;color:#fff;border:none;border-radius:8px;font-weight:700;cursor:pointer;">🖨️ طباعة الإيصال</button></div></div></body></html>`;
+    const w = window.open('', '_blank', 'width=540,height=720');
+    if (w) { w.document.open(); w.document.write(html); w.document.close(); setTimeout(() => { try { w.focus(); w.print(); } catch (_) {} }, 350); }
+  };
 
   function wrapSubmitOrder() {
     if (typeof window.submitOrder !== 'function' || window.submitOrder.__rlvWrapped) return;

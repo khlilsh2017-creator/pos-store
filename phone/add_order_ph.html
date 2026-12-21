@@ -6382,11 +6382,18 @@
             if (!container) return;
             container.innerHTML = '<div class="text-center"><i class="fas fa-spinner fa-spin"></i> جاري...</div>';
             try {
-                const res = await fetchWithTimeout(`${API}/online-orders?page=${ordersPage}&limit=${ordersPageSize}${recentOrdersSearch ? `&search=${encodeURIComponent(recentOrdersSearch)}` : ''}`, { headers: { 'Authorization': `Bearer ${token}` } });
+                const [res, rsvRes] = await Promise.all([
+                    fetchWithTimeout(`${API}/online-orders?page=${ordersPage}&limit=${ordersPageSize}${recentOrdersSearch ? `&search=${encodeURIComponent(recentOrdersSearch)}` : ''}`, { headers: { 'Authorization': `Bearer ${token}` } }),
+                    ordersPage === 1 ? fetchWithTimeout(`${API}/online-reservations?status=all`, { headers: { 'Authorization': `Bearer ${token}` } }).catch(() => null) : Promise.resolve(null)
+                ]);
                 const data = await res.json().catch(() => ({}));
+                const rsvJson = rsvRes?.ok ? await rsvRes.json().catch(() => ({})) : {};
+                const recentRsvs = Array.isArray(rsvJson.reservations) ? rsvJson.reservations.slice(0, 6) : [];
+                window.__recentReservationsMap = new Map(recentRsvs.map(r => [Number(r.id), r]));
+                const rsvHtml = recentRsvs.length ? `<div style="margin-bottom:10px;border:1.5px solid #f59e0b;border-radius:10px;padding:8px;background:rgba(245,158,11,0.06);"><div style="font-weight:800;font-size:0.84rem;color:#92400e;margin-bottom:6px;"><i class="fas fa-bookmark"></i> آخر الحجوزات (${recentRsvs.length})</div>${recentRsvs.map(rv => { const dep = Number(rv.deposit_amount || 0); const hasDep = dep > 0; return `<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;padding:6px 0;border-bottom:1px dashed var(--border);font-size:0.78rem;"><div><span style="background:#fef3c7;color:#92400e;padding:1px 6px;border-radius:999px;font-weight:800;">🔖 حجز</span> <strong dir="ltr">${escapeHTML(rv.reservation_number || ('#' + rv.id))}</strong> — ${escapeHTML(rv.customer_name || '')}<div style="color:var(--muted);">إجمالي: ${formatPosMoney(rv.total_amount || 0)} | العربون: <strong style="color:${hasDep ? '#15803d' : '#64748b'};">${hasDep ? formatPosMoney(dep) : 'بدون'}</strong></div></div><button type="button" class="btn btn-sm btn-warning" style="padding:4px 8px;font-size:0.72rem;" onclick="window.printRlvReservationReceipt && window.printRlvReservationReceipt(window.__recentReservationsMap.get(${Number(rv.id)}))">إيصال</button></div>`; }).join('')}</div>` : '';
                 const total = Number(data.total ?? data.pagination?.total ?? data.meta?.total ?? 0);
                 ordersTotalPages = Math.max(1, Number(data.pages ?? data.pagination?.pages ?? data.meta?.pages ?? (total ? Math.ceil(total / ordersPageSize) : (data.orders?.length === ordersPageSize ? ordersPage + 1 : ordersPage))));
-                if (data.orders && data.orders.length > 0) {
+                if ((data.orders && data.orders.length > 0) || rsvHtml) {
                     let html = `<table class="orders-list-table"><thead><tr><th># الطلب</th><th>العميل</th><th>الهاتف</th><th>التاريخ</th><th>المبلغ</th><th>الحالة</th><th>الإجراء</th></tr></thead><tbody>`;
                     data.orders.forEach(order => {
                         const statusClass = { 'جديد': 'new', 'pending': 'new', 'Pending': 'new', 'PENDING': 'new', 'معلق': 'new', 'معلّق': 'new', 'قيد الانتظار': 'new', 'مُسند لمندوب': 'assigned', 'قيد التوصيل': 'delivering', 'تم التسليم': 'delivered', 'فشل التسليم': 'failed', 'ملغي': 'cancelled' }[order.status] || 'new';
@@ -6406,7 +6413,7 @@
                         `;
                     });
                     html += `</tbody></table>`;
-                    container.innerHTML = html;
+                    container.innerHTML = rsvHtml + (data.orders && data.orders.length > 0 ? html : '');
                 } else {
                     container.innerHTML = '<div class="empty-state"><i class="fas fa-inbox"></i><p>لا توجد طلبات</p></div>';
                 }
@@ -7490,8 +7497,11 @@
 
             const draftId = currentDraftId || new Date().getTime(); 
 
+            const rlvDraft = typeof window.getRlvDraftState === 'function' ? window.getRlvDraftState() : { mode: 'order' };
             const draftData = {
                 id: draftId,
+                mode: rlvDraft.mode,
+                rlvState: rlvDraft,
                 date: POSDate.localized(new Date(), { dateStyle: 'medium', timeStyle: 'short' }),
                 cart: JSON.parse(JSON.stringify(cart)),
                 customer: selectedCustomerData ? JSON.parse(JSON.stringify(selectedCustomerData)) : null,
@@ -7548,13 +7558,13 @@
                     <div style="background: var(--bg); border: 1px solid var(--border); padding: 10px; border-radius: var(--radius-sm); margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center;">
                         <div style="flex: 1; min-width: 0; padding-left: 10px;">
                             <div style="font-weight: 700; font-size: 0.9rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                                <i class="fas fa-user-circle text-primary"></i> ${draft.customer ? draft.customer.name || draft.customer.mainPhone : 'عميل غير محدد'}
+                                ${draft.mode === 'reservation' ? '<span style="background:#fef3c7;color:#92400e;border:1px solid #f59e0b;padding:1px 6px;border-radius:999px;font-size:0.7rem;font-weight:800;margin-left:4px;">🔖 مسودة حجز</span>' : ''}<i class="fas fa-user-circle text-primary"></i> ${draft.customer ? draft.customer.name || draft.customer.mainPhone : 'عميل غير محدد'}
                             </div>
                             <div style="font-size: 0.75rem; color: var(--muted); margin: 4px 0;">
                                 <i class="fas fa-clock"></i> ${draft.date} | 📦 أصناف: ${formatPosQuantity(draft.cart.length)}
                             </div>
                             <div style="font-size: 0.85rem; color: var(--success); font-weight: 800;">
-                                ${formatPosMoney(draft.total)}
+                                ${formatPosMoney(draft.total)}${draft.mode === 'reservation' ? (Number(draft.rlvState?.depositAmount || 0) > 0 ? ` <small style="color:#15803d;">(عربون: ${formatPosMoney(draft.rlvState.depositAmount)})</small>` : ' <small style="color:#64748b;">(بدون عربون)</small>') : ''}
                             </div>
                         </div>
                         <div style="display: flex; gap: 6px; flex-direction: column;">
@@ -7600,12 +7610,13 @@
             saveCartToLocal();
             renderCart();
             
+            if (typeof window.applyRlvDraftState === 'function') window.applyRlvDraftState(draft.rlvState || { mode: draft.mode || 'order' });
             handlePaymentMethodChange(); 
             setTimeout(() => { updateTotals(); }, 100);
             
             closeModal('drafts-modal');
-            updateDraftStatus('تم استرجاع المسودة', 'var(--primary)');
-            showToast('✅ تم استرجاع بيانات المسودة', 'success');
+            updateDraftStatus(draft.mode === 'reservation' ? 'تم استرجاع مسودة الحجز' : 'تم استرجاع المسودة', 'var(--primary)');
+            showToast(draft.mode === 'reservation' ? '✅ تم استرجاع مسودة الحجز' : '✅ تم استرجاع بيانات المسودة', 'success');
         }
 
         async function deleteDraft(draftId) {
@@ -8378,6 +8389,6 @@ function closeImageLightbox() {
     if (modal) modal.style.display = 'none';
 }
 </script>
-<script src="/phone/add-order-rlv.js?v=6"></script>
+<script src="/phone/add-order-rlv.js?v=7"></script>
 </body>
 </html>
