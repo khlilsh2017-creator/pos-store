@@ -691,19 +691,52 @@
     const cAddr = (typeof selectedCustomerData !== 'undefined' && selectedCustomerData?.address) || document.getElementById('customerAddress')?.value?.trim() || '';
     const hrsRaw = (document.getElementById('rlvRsvHours')?.value || '').trim();
 
+    // حساب صافي سعر الوحدة بعد خصم الصنف وتوزيع خصم السلة الكلي (إن وُجد)
+    const rawItemsWithDisc = itemsRaw.map(it => {
+      const qty = Math.max(0.0001, Number(it.quantity || 1));
+      const basePrice = Number(it.unit_price ?? it.price ?? 0);
+      const itemDisc = Math.max(0, Number(it.discount || 0));
+      const netAfterItem = Math.max(0, basePrice - itemDisc);
+      return { it, qty, basePrice, itemDisc, netAfterItem, lineNet: netAfterItem * qty };
+    });
+    const subAfterItemDisc = rawItemsWithDisc.reduce((s, x) => s + x.lineNet, 0);
+    const cartDiscVal = Math.max(0, Number(document.getElementById('cart-discount')?.value || 0));
+    const cartDiscType = document.getElementById('cart-discount-type')?.value || 'fixed';
+    let cartDiscAmt = 0;
+    if (cartDiscVal > 0 && subAfterItemDisc > 0) {
+      cartDiscAmt = cartDiscType === 'percent'
+        ? Math.min(subAfterItemDisc, subAfterItemDisc * (Math.min(100, cartDiscVal) / 100))
+        : Math.min(subAfterItemDisc, cartDiscVal);
+    }
+    const rsvItemsPayload = rawItemsWithDisc.map(x => {
+      let finalUnitPrice = x.netAfterItem;
+      if (cartDiscAmt > 0 && subAfterItemDisc > 0) {
+        const share = (x.lineNet / subAfterItemDisc) * cartDiscAmt;
+        finalUnitPrice = Math.max(0, x.netAfterItem - (share / x.qty));
+      }
+      finalUnitPrice = Math.round((finalUnitPrice + Number.EPSILON) * 100) / 100;
+      const totalUnitDisc = Math.round((Math.max(0, x.basePrice - finalUnitPrice) + Number.EPSILON) * 100) / 100;
+      const itemNote = [
+        x.it.note ? String(x.it.note).trim() : '',
+        totalUnitDisc > 0.001 ? `خصم ${totalUnitDisc}` : ''
+      ].filter(Boolean).join(' | ') || null;
+      return {
+        product_id: Number(x.it.product_id || x.it.id),
+        variant_id: x.it.variant_id ? Number(x.it.variant_id) : null,
+        variant_label: x.it.variant_label || null,
+        product_name: x.it.product_name || x.it.name || 'منتج',
+        quantity: Number(x.it.quantity || 1),
+        unit_price: finalUnitPrice,
+        note: itemNote
+      };
+    });
+
     const payload = {
       online_customer_id: _custInfo?.id || null,
       customer_name: cName,
       customer_phone: cPhone,
       customer_address: cAddr,
-      items: itemsRaw.map(it => ({
-        product_id: Number(it.product_id || it.id),
-        variant_id: it.variant_id ? Number(it.variant_id) : null,
-        variant_label: it.variant_label || null,
-        product_name: it.product_name || it.name || 'منتج',
-        quantity: Number(it.quantity || 1),
-        unit_price: Number(it.unit_price || it.price || 0)
-      })),
+      items: rsvItemsPayload,
       deposit_amount: deposit_amount > 0 ? deposit_amount : 0,
       deposit_payment_method: _depMethod === 'wallet' ? 'wallet' : 'cash',
       deposit_wallet_id,
@@ -742,7 +775,7 @@
     toast(data.appended
       ? `تمت إضافة الأصناف للحجز المفتوح ${data.reservation?.reservation_number || ''}${vInfo}`
       : `تم حفظ الحجز ${data.reservation?.reservation_number || ''} وإشعار الموظفين${vInfo}`, 'success');
-    const savedItems = itemsRaw.map(it => ({ product_name: it.product_name || it.name || 'منتج', quantity: Number(it.quantity || 1), unit_price: Number(it.unit_price || it.price || 0) }));
+    const savedItems = rsvItemsPayload.map(it => ({ product_name: it.product_name, quantity: it.quantity, unit_price: it.unit_price, line_total: Math.round((it.quantity * it.unit_price + Number.EPSILON) * 100) / 100 }));
     const rsvObj = data.reservation || { reservation_number: 'حجز جديد', customer_name: cName, customer_phone: cPhone, customer_address: cAddr, deposit_amount: deposit_amount, total_amount: savedItems.reduce((s, x) => s + x.quantity * x.unit_price, 0), status: payload.confirm_now ? 'confirmed' : 'pending_reserve' };
     const vchObj = data.voucher || null;
     try { if (typeof window.resetOrderForm === 'function') window.resetOrderForm(); } catch (_) {}

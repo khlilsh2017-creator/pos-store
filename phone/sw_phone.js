@@ -10,7 +10,7 @@ try {
   }
 }
 
-const CACHE_NAME = 'pos-phone-shell-v38-rlv-v7.2-pro';
+const CACHE_NAME = 'pos-phone-shell-v39-rlv-v7.3-pro';
 
 // قائمة الملفات الثابتة لضمان العمل بدون اتصال (تشمل صفحات الجوال)
 const STATIC_FILES = [

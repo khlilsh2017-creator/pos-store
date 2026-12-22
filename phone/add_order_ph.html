@@ -6468,19 +6468,42 @@
                 ]);
                 const data = await res.json().catch(() => ({}));
                 const rsvJson = rsvRes?.ok ? await rsvRes.json().catch(() => ({})) : {};
-                const recentRsvs = Array.isArray(rsvJson.reservations) ? rsvJson.reservations.slice(0, 6) : [];
+                const recentRsvs = Array.isArray(rsvJson.reservations) ? rsvJson.reservations.slice(0, 10) : [];
+                const recentOrders = Array.isArray(data.orders) ? data.orders : [];
                 window.__recentReservationsMap = new Map(recentRsvs.map(r => [Number(r.id), r]));
-                const rsvHtml = recentRsvs.length ? `<div style="margin-bottom:10px;border:1.5px solid #f59e0b;border-radius:10px;padding:8px;background:rgba(245,158,11,0.06);"><div style="font-weight:800;font-size:0.84rem;color:#92400e;margin-bottom:6px;"><i class="fas fa-bookmark"></i> آخر الحجوزات (${recentRsvs.length})</div>${recentRsvs.map(rv => { const dep = Number(rv.deposit_amount || 0); const hasDep = dep > 0; return `<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;padding:6px 0;border-bottom:1px dashed var(--border);font-size:0.78rem;"><div><span style="background:#fef3c7;color:#92400e;padding:1px 6px;border-radius:999px;font-weight:800;">🔖 حجز</span> <strong dir="ltr">${escapeHTML(rv.reservation_number || ('#' + rv.id))}</strong> — ${escapeHTML(rv.customer_name || '')}<div style="color:var(--muted);">إجمالي: ${formatPosMoney(rv.total_amount || 0)} | العربون: <strong style="color:${hasDep ? '#15803d' : '#64748b'};">${hasDep ? formatPosMoney(dep) : 'بدون'}</strong></div></div><button type="button" class="btn btn-sm btn-warning" style="padding:4px 8px;font-size:0.72rem;" onclick="window.printRlvReservationReceipt && window.printRlvReservationReceipt(window.__recentReservationsMap.get(${Number(rv.id)}))">إيصال</button></div>`; }).join('')}</div>` : '';
+                window.__recentModalActiveTabPh = window.__recentModalActiveTabPh || 'orders';
+                const cBtn = 'padding:3px 6px;font-size:0.71rem;line-height:1.2;white-space:nowrap;min-height:auto;';
+
+                const rsvHtml = recentRsvs.length ? recentRsvs.map(rv => {
+                    const dep = Number(rv.net_deposit ?? rv.deposit_amount ?? 0);
+                    const hasDep = dep > 0;
+                    const isOpen = ['pending_reserve', 'confirmed', 'partial_converted'].includes(rv.status);
+                    return `<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;padding:7px 4px;border-bottom:1px dashed var(--border);font-size:0.78rem;">
+                        <div style="min-width:0;flex:1;">
+                            <span style="background:#fef3c7;color:#92400e;padding:1px 6px;border-radius:999px;font-weight:800;font-size:0.7rem;">🔖 حجز</span>
+                            <strong dir="ltr">${escapeHTML(rv.reservation_number || ('#' + rv.id))}</strong> — ${escapeHTML(rv.customer_name || '')}
+                            <div style="color:var(--muted);font-size:0.73rem;">إجمالي: ${formatPosMoney(rv.total_amount || 0)} | العربون: <strong style="color:${hasDep ? '#15803d' : '#64748b'};">${hasDep ? formatPosMoney(dep) : 'بدون'}</strong></div>
+                        </div>
+                        <div style="display:flex;gap:4px;flex-shrink:0;align-items:center;">
+                            ${isOpen ? `<a class="btn btn-sm btn-primary" style="${cBtn}" href="/phone/add_order_ph.html?edit_reservation_id=${Number(rv.id)}"><i class="fas fa-edit"></i> تعديل</a>` : ''}
+                            <button type="button" class="btn btn-sm btn-warning" style="${cBtn}" onclick="window.printRlvReservationReceipt && window.printRlvReservationReceipt(window.__recentReservationsMap.get(${Number(rv.id)}))"><i class="fas fa-print"></i> إيصال</button>
+                            <a class="btn btn-sm btn-outline" style="${cBtn}" href="/phone/rlv.html">إدارة</a>
+                        </div>
+                    </div>`;
+                }).join('') : '<div class="empty-state"><i class="fas fa-bookmark"></i><p>لا توجد حجوزات</p></div>';
+
                 const total = Number(data.total ?? data.pagination?.total ?? data.meta?.total ?? 0);
-                ordersTotalPages = Math.max(1, Number(data.pages ?? data.pagination?.pages ?? data.meta?.pages ?? (total ? Math.ceil(total / ordersPageSize) : (data.orders?.length === ordersPageSize ? ordersPage + 1 : ordersPage))));
-                if ((data.orders && data.orders.length > 0) || rsvHtml) {
-                    let html = `<table class="orders-list-table"><thead><tr><th># الطلب</th><th>العميل</th><th>الهاتف</th><th>التاريخ</th><th>المبلغ</th><th>الحالة</th><th>الإجراء</th></tr></thead><tbody>`;
-                    data.orders.forEach(order => {
+                ordersTotalPages = Math.max(1, Number(data.pages ?? data.pagination?.pages ?? data.meta?.pages ?? (total ? Math.ceil(total / ordersPageSize) : (recentOrders.length === ordersPageSize ? ordersPage + 1 : ordersPage))));
+
+                let ordersHtml = '';
+                if (recentOrders.length > 0) {
+                    ordersHtml = `<table class="orders-list-table"><thead><tr><th>#</th><th>العميل</th><th>الهاتف</th><th>التاريخ</th><th>المبلغ</th><th>الحالة</th><th>الإجراء</th></tr></thead><tbody>`;
+                    recentOrders.forEach(order => {
                         const statusClass = { 'جديد': 'new', 'pending': 'new', 'Pending': 'new', 'PENDING': 'new', 'معلق': 'new', 'معلّق': 'new', 'قيد الانتظار': 'new', 'مُسند لمندوب': 'assigned', 'قيد التوصيل': 'delivering', 'تم التسليم': 'delivered', 'فشل التسليم': 'failed', 'ملغي': 'cancelled' }[order.status] || 'new';
                         const blockedEditStatuses = ['تم التسليم', 'تم التوصيل', 'فشل التسليم', 'فشل', 'delivered', 'failed', 'failed_delivery', 'delivery_failed'];
                         const canEditOrder = !blockedEditStatuses.includes(String(order.status || '').trim().toLowerCase()) && window.POSPermissions?.can('online_orders.update');
                         const canAssignOnline = !['تم التسليم', 'تم التوصيل', 'ملغي', 'مرتجع كلي', 'مرتجع جزئي', 'فشل التسليم', 'فشل'].includes(order.status) && window.POSPermissions?.can('delivery.orders.manage');
-                        html += `
+                        ordersHtml += `
                             <tr>
                                 <td>${order.id}</td>
                                 <td>${escapeHTML(order.customer_name || '')}</td>
@@ -6488,15 +6511,98 @@
                                 <td>${posDateTime(order.order_date)}</td>
                                 <td>${formatPosMoney(order.total_amount)}</td>
                                 <td><span class="status-badge ${statusClass}">${order.status}</span></td>
-                                <td style="display:flex;gap:4px;flex-wrap:wrap;">${canEditOrder ? `<button class="btn btn-sm btn-primary" onclick="loadOrderForEdit(${order.id})"><i class="fas fa-edit"></i> تعديل</button>` : ''}${canAssignOnline ? `<button class="btn btn-sm btn-info" onclick="openAssignOnlineDriver(${order.id})"><i class="fas fa-truck"></i> إسناد</button>` : (!canEditOrder ? '<span class="text-muted">عرض فقط</span>' : '')}</td>
+                                <td style="white-space:nowrap;">
+                                    <div style="display:inline-flex;gap:3px;align-items:center;flex-wrap:nowrap;">
+                                        <button type="button" class="btn btn-sm btn-success" style="${cBtn}" onclick="printRecentOrderPh(${Number(order.id)})" title="طباعة فاتورة الطلب"><i class="fas fa-print"></i></button>
+                                        ${canEditOrder ? `<button type="button" class="btn btn-sm btn-primary" style="${cBtn}" onclick="loadOrderForEdit(${order.id})"><i class="fas fa-edit"></i> تعديل</button>` : ''}
+                                        ${canAssignOnline ? `<button type="button" class="btn btn-sm btn-info" style="${cBtn}" onclick="openAssignOnlineDriver(${order.id})"><i class="fas fa-truck"></i> إسناد</button>` : ''}
+                                    </div>
+                                </td>
                             </tr>
                         `;
                     });
-                    html += `</tbody></table>`;
-                    container.innerHTML = rsvHtml + (data.orders && data.orders.length > 0 ? html : '');
+                    ordersHtml += `</tbody></table>`;
                 } else {
-                    container.innerHTML = '<div class="empty-state"><i class="fas fa-inbox"></i><p>لا توجد طلبات</p></div>';
+                    ordersHtml = '<div class="empty-state"><i class="fas fa-inbox"></i><p>لا توجد طلبات</p></div>';
                 }
+
+                window.switchRecentModalTabPh = function(tab) {
+                    window.__recentModalActiveTabPh = tab;
+                    const oPane = document.getElementById('recent-ph-pane-orders');
+                    const rPane = document.getElementById('recent-ph-pane-reservations');
+                    const oBtn = document.getElementById('recent-ph-btn-orders');
+                    const rBtn = document.getElementById('recent-ph-btn-reservations');
+                    const pag = document.getElementById('orders-pagination');
+                    if (oPane) oPane.style.display = tab === 'orders' ? '' : 'none';
+                    if (rPane) rPane.style.display = tab === 'reservations' ? '' : 'none';
+                    if (pag) pag.style.display = tab === 'orders' ? '' : 'none';
+                    if (oBtn) oBtn.className = tab === 'orders' ? 'btn btn-sm btn-primary' : 'btn btn-sm btn-outline';
+                    if (rBtn) rBtn.className = tab === 'reservations' ? 'btn btn-sm btn-warning' : 'btn btn-sm btn-outline';
+                };
+
+                window.printRecentOrderPh = async function(orderId) {
+                    try {
+                        showToast('جاري تجهيز الفاتورة للطباعة...', 'info');
+                        const r = await fetchWithTimeout(`${API}/online-orders/${orderId}`, { headers: { 'Authorization': `Bearer ${token}` } });
+                        const d = await r.json().catch(() => ({}));
+                        const order = d.order || d;
+                        if (!r.ok || !order || !order.id) throw new Error(d.error || 'تعذر جلب الطلب');
+                        if (window.POSDocs && typeof window.POSDocs.printInvoiceData === 'function') {
+                            const items = Array.isArray(order.items) ? order.items : [];
+                            await window.POSDocs.printInvoiceData({
+                                type: 'sale',
+                                is_online_order: true,
+                                online_order_id: order.id,
+                                order_number: order.id,
+                                number: order.invoice_number || order.id,
+                                date: order.order_date ? posDateTime(order.order_date) : '',
+                                party: order.customer_name || 'عميل',
+                                customer_name: order.customer_name || '',
+                                customer_phone: order.customer_phone || '',
+                                customer_address: order.customer_address || '',
+                                governorate: order.governorate || '',
+                                delivery_type: order.delivery_type || '',
+                                payment_method: order.payment_method || '',
+                                delivery_fee: Number(order.delivery_fee || 0),
+                                delivery_fee_payment: order.delivery_fee_payment || '',
+                                discount: Number(order.discount || 0),
+                                coupon_code: order.coupon_code || '',
+                                coupon_discount_amount: Number(order.coupon_discount_amount || 0),
+                                promo_discount_amount: Number(order.promo_discount_amount || 0),
+                                points_redeemed: Number(order.points_redeemed || 0),
+                                points_discount_amount: Number(order.points_discount_amount || 0),
+                                deposit_applied: Number(order.deposit_applied || 0),
+                                total_amount: Number(order.total_amount || 0),
+                                notes: order.notes || '',
+                                items: items.map(it => ({
+                                    product_name: it.product_name || it.name || 'منتج',
+                                    quantity: Number(it.quantity || 1),
+                                    unit_price: Number(it.unit_price || it.price || 0),
+                                    discount: Number(it.discount || 0),
+                                    total_price: Number(it.line_total ?? it.total_price ?? (Number(it.quantity || 1) * Number(it.unit_price || it.price || 0)))
+                                }))
+                            });
+                        } else {
+                            window.open(`/phone/orders.html?order_id=${order.id}`, '_blank');
+                        }
+                    } catch (e) {
+                        showToast(e.message || 'فشل طباعة الفاتورة', 'error');
+                    }
+                };
+
+                const activeTab = window.__recentModalActiveTabPh === 'reservations' ? 'reservations' : 'orders';
+                container.innerHTML = `
+                    <div style="display:flex;gap:6px;margin-bottom:8px;border-bottom:1px solid var(--border);padding-bottom:6px;">
+                        <button type="button" id="recent-ph-btn-orders" class="btn btn-sm ${activeTab === 'orders' ? 'btn-primary' : 'btn-outline'}" style="padding:4px 10px;font-size:0.78rem;min-height:auto;" onclick="window.switchRecentModalTabPh('orders')">
+                            <i class="fas fa-receipt"></i> آخر الطلبات (${recentOrders.length})
+                        </button>
+                        <button type="button" id="recent-ph-btn-reservations" class="btn btn-sm ${activeTab === 'reservations' ? 'btn-warning' : 'btn-outline'}" style="padding:4px 10px;font-size:0.78rem;min-height:auto;" onclick="window.switchRecentModalTabPh('reservations')">
+                            <i class="fas fa-bookmark"></i> الحجوزات (${recentRsvs.length})
+                        </button>
+                    </div>
+                    <div id="recent-ph-pane-orders" style="${activeTab === 'orders' ? '' : 'display:none;'}">${ordersHtml}</div>
+                    <div id="recent-ph-pane-reservations" style="${activeTab === 'reservations' ? '' : 'display:none;'}">${rsvHtml}</div>
+                `;
                 const pagination = document.getElementById('orders-pagination');
                 if (pagination) {
                     pagination.innerHTML = `<button class="btn btn-sm btn-outline" ${ordersPage <= 1 ? 'disabled' : ''} onclick="fetchRecentOrders(${ordersPage - 1})">السابق</button><span>صفحة ${ordersPage} من ${ordersTotalPages}</span><button class="btn btn-sm btn-outline" ${ordersPage >= ordersTotalPages ? 'disabled' : ''} onclick="fetchRecentOrders(${ordersPage + 1})">التالي</button>`;
