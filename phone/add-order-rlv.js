@@ -15,6 +15,7 @@
   let _mode = 'order'; // 'order' | 'reservation'
   let _depMethod = 'none'; // 'none' | 'cash' | 'wallet'
   let _rsvIdConverting = null;
+  let _rsvIdEditing = null;
   let _rsvItemIdsConverting = null;
   let _validatedCoupon = null;
   let _settings = { loyalty_enabled: true, loyalty_default_rate: 5, loyalty_point_value: 1, reservation_default_hours: 48 };
@@ -244,6 +245,10 @@
         </div>
         <div>
           <label style="font-size:0.74rem;font-weight:700;display:block;margin-bottom:3px;">تطبيق عربون متاح (ريال)</label>
+          <label style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:800;color:#166534;margin-bottom:4px;cursor:pointer;">
+            <input type="checkbox" id="rlvUseDepositChk" checked onchange="const el=document.getElementById('rlvApplyDeposit');if(el){if(!this.checked){el.dataset.prev=el.value;el.value='0';el.disabled=true;}else{el.disabled=false;if(el.dataset.prev)el.value=el.dataset.prev;}}" />
+            خصم العربون من هذا الطلب (اختياري)
+          </label>
           <input type="number" step="0.01" min="0" id="rlvApplyDeposit" placeholder="0.00" class="input-field input-field-sm" style="width:100%;" />
         </div>
       </div>
@@ -610,7 +615,8 @@
     if (_rsvIdConverting) payload.reservation_id = _rsvIdConverting;
     if (Array.isArray(_rsvItemIdsConverting) && _rsvItemIdsConverting.length) payload.reservation_item_ids = _rsvItemIdsConverting;
     const featOn = _settings.feature_promotions_loyalty !== false;
-    const ad = Number(document.getElementById('rlvApplyDeposit')?.value || 0);
+    const useDepChk = document.getElementById('rlvUseDepositChk');
+    const ad = (useDepChk && !useDepChk.checked) ? 0 : Number(document.getElementById('rlvApplyDeposit')?.value || 0);
     if (ad > 0) payload.apply_deposit_amount = ad;
     if (!featOn) return;
     const cc = (document.getElementById('rlvCouponCode')?.value || '').trim().toUpperCase();
@@ -626,6 +632,44 @@
     }
     if (rp > 0) payload.redeem_points = rp;
   };
+
+
+  function showReservationSuccessModal(rsvObj, titleText) {
+    const old = document.getElementById('rlvPostSaveRsvModal');
+    if (old) old.remove();
+    const dep = Number(rsvObj.deposit_amount || 0);
+    const tot = Number(rsvObj.total_amount || 0);
+    const rem = Math.max(0, tot - dep);
+    window.__lastSavedRsvForReceipt = rsvObj;
+    const bg = document.createElement('div');
+    bg.id = 'rlvPostSaveRsvModal';
+    bg.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,.58);z-index:99999;display:flex;align-items:center;justify-content:center;padding:16px;direction:rtl;font-family:inherit;';
+    bg.innerHTML = `
+      <div style="background:#fff;border-radius:16px;width:100%;max-width:460px;overflow:hidden;box-shadow:0 24px 60px rgba(0,0,0,.28);">
+        <div style="background:linear-gradient(135deg,#0f172a,#1e3a8a);color:#fff;padding:16px 20px;">
+          <div style="font-size:16px;font-weight:900;">✅ ${esc(titleText || 'تم حفظ حجز الإنترنت بنجاح')}</div>
+          <div style="font-size:13px;color:#cbd5e1;margin-top:3px;">رقم الحجز: <strong>${esc(rsvObj.reservation_number || '')}</strong> — ${esc(rsvObj.customer_name || 'عميل')}</div>
+        </div>
+        <div style="padding:16px 20px;">
+          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px;text-align:center;">
+            <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:8px;"><div style="font-size:11px;color:#64748b;font-weight:700;">الإجمالي</div><div style="font-weight:900;font-size:14px;">${money(tot)}</div></div>
+            <div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:10px;padding:8px;"><div style="font-size:11px;color:#166534;font-weight:700;">العربون</div><div style="font-weight:900;font-size:14px;color:#15803d;">${money(dep)}</div></div>
+            <div style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:10px;padding:8px;"><div style="font-size:11px;color:#1e40af;font-weight:700;">المتبقي</div><div style="font-weight:900;font-size:14px;color:#1e3a8a;">${money(rem)}</div></div>
+          </div>
+          <div style="font-size:12.5px;font-weight:800;color:#334155;margin-bottom:8px;">خيارات فاتورة حجز الإنترنت المخصصة:</div>
+          <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-bottom:10px;">
+            <button type="button" style="border:0;border-radius:10px;padding:10px;font-weight:800;font-size:13px;cursor:pointer;background:#1e3a8a;color:#fff;font-family:inherit;" onclick="window.RsvReceiptEngine && window.RsvReceiptEngine.print(window.__lastSavedRsvForReceipt)">🖨️ طباعة الفاتورة</button>
+            <button type="button" style="border:1px solid #cbd5e1;border-radius:10px;padding:10px;font-weight:800;font-size:13px;cursor:pointer;background:#f8fafc;color:#0f172a;font-family:inherit;" onclick="window.RsvReceiptEngine && window.RsvReceiptEngine.savePdf(window.__lastSavedRsvForReceipt)">📄 حفظ PDF</button>
+            <button type="button" style="border:1px solid #cbd5e1;border-radius:10px;padding:10px;font-weight:800;font-size:13px;cursor:pointer;background:#f8fafc;color:#0f172a;font-family:inherit;" onclick="window.RsvReceiptEngine && window.RsvReceiptEngine.exportPng(window.__lastSavedRsvForReceipt)">🖼️ تصدير صورة PNG</button>
+            <button type="button" style="border:0;border-radius:10px;padding:10px;font-weight:800;font-size:13px;cursor:pointer;background:#16a34a;color:#fff;font-family:inherit;" onclick="window.RsvReceiptEngine && window.RsvReceiptEngine.shareWhatsApp(window.__lastSavedRsvForReceipt)">💬 إرسال واتساب</button>
+          </div>
+          <button type="button" style="width:100%;border:0;border-radius:10px;padding:9px;font-weight:800;font-size:13px;cursor:pointer;background:#0284c7;color:#fff;font-family:inherit;margin-bottom:10px;" onclick="window.RsvReceiptEngine && window.RsvReceiptEngine.shareTelegram(window.__lastSavedRsvForReceipt)">✈️ إرسال تيليجرام</button>
+          <button type="button" style="width:100%;border:1px solid #cbd5e1;border-radius:10px;padding:9px;font-weight:800;font-size:13px;cursor:pointer;background:#fff;color:#334155;font-family:inherit;" onclick="document.getElementById('rlvPostSaveRsvModal')?.remove()">إغلاق</button>
+        </div>
+      </div>`;
+    bg.addEventListener('click', e => { if (e.target === bg) bg.remove(); });
+    document.body.appendChild(bg);
+  }
 
   async function submitAsReservation(forceOverride = false) {
     const itemsRaw = (typeof cart !== 'undefined' && Array.isArray(cart)) ? cart : [];
@@ -671,19 +715,29 @@
       notes: document.getElementById('notes')?.value?.trim() || ''
     };
 
-    const res = await fetch(`${apiBase()}/online-reservations`, {
-      method: 'POST',
+    const isEditing = Boolean(_rsvIdEditing);
+    const targetUrl = isEditing
+      ? `${apiBase()}/online-reservations/${_rsvIdEditing}`
+      : `${apiBase()}/online-reservations`;
+    const res = await fetch(targetUrl, {
+      method: isEditing ? 'PUT' : 'POST',
       headers: authHdr(true),
       body: JSON.stringify(payload)
     });
     const data = await res.json();
     if (res.status === 409 && data.code === 'LIMIT_EXCEEDED') {
-      if (confirm(`⚠️ تنبيه تجاوز حد الحجز:\n${data.error}\n\nهل تريد المواصلة وتجاوز الحد لهذا الحجز؟`)) {
-        return submitAsReservation(true);
-      }
+      toast(`⚠️ تجاوز حد الحجز: ${data.error} — أعد الضغط للتأكيد أو خفّض الكمية`, 'error');
       return;
     }
     if (!res.ok) return toast(data.error || 'فشل حفظ الحجز', 'error');
+    if (isEditing) {
+      _rsvIdEditing = null;
+      toast(`تم حفظ تعديلات الحجز ${data.reservation?.reservation_number || ''} بنجاح`, 'success');
+      const b = document.getElementById('rlvConvertingBanner');
+      if (b) b.style.display = 'none';
+      if (data.reservation) showReservationSuccessModal(data.reservation, 'تم حفظ تعديلات حجز الإنترنت');
+      return;
+    }
     const vInfo = data.voucher?.voucher_number ? ` (سند عربون: ${data.voucher.voucher_number})` : '';
     toast(data.appended
       ? `تمت إضافة الأصناف للحجز المفتوح ${data.reservation?.reservation_number || ''}${vInfo}`
@@ -700,15 +754,20 @@
     setRlvDepositMethod('none');
     _custInfo = null;
     const badge = document.getElementById('rlvCustBadge'); if (badge) badge.textContent = '';
-    if (typeof window.printRlvReservationReceipt === 'function') {
-      setTimeout(() => {
-        if (confirm(`تم حفظ الحجز ${rsvObj.reservation_number || ''} بنجاح!\nهل تريد طباعة إيصال الحجز الآن؟`)) {
-          window.printRlvReservationReceipt(rsvObj, vchObj, savedItems);
-        }
-      }, 120);
-    }
+    const fullRsv = { ...rsvObj, items: rsvObj.items?.length ? rsvObj.items : savedItems, vouchers: rsvObj.vouchers?.length ? rsvObj.vouchers : (vchObj ? [vchObj] : []) };
+    showReservationSuccessModal(fullRsv, 'تم حفظ حجز الإنترنت بنجاح');
   }
 
+  window.__rsvReceiptEngineDelegated = true;
+  window.printRlvReservationReceipt = function (rsvObj, vchObj, savedItems) {
+    if (!rsvObj) return;
+    const full = {
+      ...rsvObj,
+      items: (rsvObj.items && rsvObj.items.length) ? rsvObj.items : (savedItems || []),
+      vouchers: (rsvObj.vouchers && rsvObj.vouchers.length) ? rsvObj.vouchers : (vchObj ? [vchObj] : [])
+    };
+    if (window.RsvReceiptEngine) return window.RsvReceiptEngine.print(full);
+  };
   window.getRlvMode = function () { return _mode; };
   window.getRlvDraftState = function () {
     return {
@@ -768,6 +827,7 @@
     const mode = qs.get('mode');
     const phone = qs.get('phone');
     const rsvId = Number(qs.get('reservation_id') || 0);
+    const editRsvId = Number(qs.get('edit_reservation_id') || 0);
     const rsvItemIdsParam = (qs.get('reservation_item_ids') || '').trim();
     const rsvItemIdsList = rsvItemIdsParam ? rsvItemIdsParam.split(',').map(x => Number(x.trim())).filter(n => n > 0) : null;
     if (mode === 'reservation') window.setRlvMode('reservation');
@@ -775,6 +835,45 @@
       await window.lookupRlvCustomerByPhone(phone);
       const pEl = document.getElementById('customerPhone');
       if (pEl && !pEl.value) pEl.value = phone;
+    }
+    if (editRsvId > 0) {
+      try {
+        const res = await fetch(`${apiBase()}/online-reservations/${editRsvId}`, { headers: authHdr() });
+        const d = await res.json();
+        const r = d.reservation;
+        if (r) {
+          _rsvIdEditing = editRsvId;
+          window.setRlvMode('reservation');
+          const b = document.getElementById('rlvConvertingBanner');
+          if (b) {
+            b.style.display = 'block';
+            b.innerHTML = `<strong>✏️ تعديل الحجز ${esc(r.reservation_number)}</strong> — العميل: ${esc(r.customer_name || '')} (${esc(r.customer_phone || '')})`;
+          }
+          if (typeof selectedCustomerData !== 'undefined') {
+            selectedCustomerData.name = r.customer_name || '';
+            selectedCustomerData.mainPhone = r.customer_phone || '';
+            selectedCustomerData.address = r.customer_address || '';
+          }
+          const nEl = document.getElementById('customerName'); if (nEl && r.customer_name) nEl.value = r.customer_name;
+          const pEl = document.getElementById('customerPhone'); if (pEl && r.customer_phone) pEl.value = r.customer_phone;
+          const aEl = document.getElementById('customerAddress'); if (aEl && r.customer_address) aEl.value = r.customer_address;
+          const ntEl = document.getElementById('notes'); if (ntEl && r.notes) ntEl.value = r.notes;
+          if (typeof cart !== 'undefined' && Array.isArray(cart)) {
+            cart.length = 0;
+            for (const it of (r.items || []).filter(i => i.status === 'active')) {
+              cart.push({
+                id: Number(it.product_id), product_id: Number(it.product_id),
+                name: it.product_name, product_name: it.product_name,
+                quantity: Number(it.quantity), unit_price: Number(it.unit_price),
+                price: Number(it.unit_price), discount: 0
+              });
+            }
+            if (typeof renderCart === 'function') renderCart();
+          }
+          if (r.customer_phone) await window.lookupRlvCustomerByPhone(r.customer_phone);
+        }
+      } catch (_) {}
+      return;
     }
     if (rsvId > 0) {
       try {

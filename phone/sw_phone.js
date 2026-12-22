@@ -10,7 +10,7 @@ try {
   }
 }
 
-const CACHE_NAME = 'pos-phone-shell-v32-rsv-ui-receipt';
+const CACHE_NAME = 'pos-phone-shell-v38-rlv-v7.2-pro';
 
 // قائمة الملفات الثابتة لضمان العمل بدون اتصال (تشمل صفحات الجوال)
 const STATIC_FILES = [
@@ -18,6 +18,7 @@ const STATIC_FILES = [
   '/phone/rlv.html',
   '/phone/add_order_ph.html',
   '/phone/add-order-rlv.js',
+  '/phone/rsv-receipt-engine.js',
   '/phone/orders-rsv-ph.js',
   '/phone/phone-nav.js',
   '/phone/drivers.html',

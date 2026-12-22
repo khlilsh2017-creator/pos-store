@@ -1,192 +1,467 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
-  <title>مركز الولاء والحجوزات والسندات (عن بُعد)</title>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>الولاء والحجوزات والسندات — جوال ابن المختار</title>
+  <script src="/api-client.js?v=1.0.3"></script>
+  <script src="/phone/rsv-receipt-engine.js?v=6"></script>
+  <script src="/phone/phone-nav.js"></script>
   <style>
-    :root { --bg:#f1f5f9; --card:#fff; --text:#0f172a; --muted:#64748b; --primary:#7c3aed; --green:#16a34a; --amber:#d97706; --red:#dc2626; }
-    * { box-sizing:border-box; font-family:'Tajawal','Segoe UI',sans-serif; }
-    body { margin:0; background:var(--bg); color:var(--text); padding-bottom:84px; }
-    .hdr { background:#1e1b4b; color:#fff; padding:14px 16px; display:flex; justify-content:space-between; align-items:center; }
-    .hdr h1 { margin:0; font-size:1rem; }
-    .hdr a { color:#fff; text-decoration:none; background:rgba(255,255,255,0.16); padding:5px 10px; border-radius:8px; font-size:0.8rem; }
-    .kpis { display:grid; grid-template-columns:1fr 1fr; gap:8px; padding:12px; }
-    .kpi { background:var(--card); border-radius:12px; padding:10px 12px; border-right:4px solid var(--primary); box-shadow:0 1px 3px rgba(0,0,0,0.06); }
-    .kpi .l { font-size:0.72rem; color:var(--muted); font-weight:700; }
-    .kpi .v { font-size:1rem; font-weight:800; margin-top:3px; }
-    .tabs { display:flex; gap:6px; padding:0 12px 10px; overflow-x:auto; }
-    .tbtn { flex:1; white-space:nowrap; border:none; background:#e2e8f0; color:var(--text); padding:9px 10px; border-radius:10px; font-weight:700; font-size:0.82rem; cursor:pointer; }
-    .tbtn.active { background:var(--primary); color:#fff; }
-    .sec { display:none; padding:0 12px; }
-    .sec.active { display:block; }
-    .card { background:var(--card); border-radius:12px; padding:12px; margin-bottom:10px; box-shadow:0 1px 3px rgba(0,0,0,0.06); }
-    input, select { width:100%; padding:9px 10px; border:1px solid #cbd5e1; border-radius:8px; font-size:0.88rem; margin-bottom:8px; }
-    .btn { padding:8px 12px; border:none; border-radius:8px; font-weight:700; cursor:pointer; font-size:0.82rem; color:#fff; }
-    .row { display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: 'Segoe UI', Tahoma, Arial, sans-serif; background: #f1f5f9; color: #0f172a; padding-bottom: 84px; direction: rtl; }
+    .hdr { background: linear-gradient(135deg, #0f172a, #1e3a8a); color: #fff; padding: 14px 16px; position: sticky; top: 0; z-index: 20; display: flex; justify-content: space-between; align-items: center; }
+    .hdr h1 { margin: 0; font-size: 17px; font-weight: 900; }
+    .tabs { display: flex; gap: 6px; overflow-x: auto; padding: 10px 12px 6px; background: #f1f5f9; position: sticky; top: 52px; z-index: 15; }
+    .tab { border: 1px solid #cbd5e1; background: #fff; color: #334155; padding: 8px 13px; border-radius: 10px; font-weight: 800; font-size: 12.5px; white-space: nowrap; cursor: pointer; font-family: inherit; }
+    .tab.active { background: #1e3a8a; color: #fff; border-color: #1e3a8a; }
+    .wrap { padding: 8px 12px 24px; max-width: 680px; margin: 0 auto; }
+    .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 13px 14px; margin-bottom: 10px; box-shadow: 0 2px 6px rgba(15,23,42,.04); }
+    .pill { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 800; }
+    .st-pending_reserve { background: #fef3c7; color: #92400e; }
+    .st-confirmed { background: #dcfce7; color: #166534; }
+    .st-partial_converted { background: #e0e7ff; color: #3730a3; }
+    .st-converted { background: #dbeafe; color: #1e40af; }
+    .st-cancelled { background: #fee2e2; color: #991b1b; }
+    .st-expired { background: #f1f5f9; color: #475569; }
+    .btn { border: 0; border-radius: 9px; padding: 8px 11px; font-size: 12.5px; font-weight: 800; cursor: pointer; font-family: inherit; display: inline-flex; align-items: center; gap: 4px; }
+    .btn-primary { background: #1e3a8a; color: #fff; }
+    .btn-success { background: #15803d; color: #fff; }
+    .btn-amber { background: #d97706; color: #fff; }
+    .btn-danger { background: #dc2626; color: #fff; }
+    .btn-ghost { background: #f1f5f9; color: #0f172a; border: 1px solid #cbd5e1; }
+    .btn-wa { background: #16a34a; color: #fff; }
+    .btn-tg { background: #0284c7; color: #fff; }
+    .inp { width: 100%; border: 1px solid #cbd5e1; border-radius: 10px; padding: 9px 11px; font-size: 13.5px; font-family: inherit; background: #fff; }
+    .pane { display: none; }
+    .pane.active { display: block; }
+    .sheet-bg { position: fixed; inset: 0; background: rgba(15,23,42,.55); z-index: 9999; display: flex; align-items: flex-end; justify-content: center; }
+    .sheet { background: #fff; width: 100%; max-width: 600px; max-height: 90vh; overflow-y: auto; border-radius: 20px 20px 0 0; padding: 16px 16px 26px; box-shadow: 0 -10px 30px rgba(0,0,0,.22); }
+    .fld { margin-bottom: 11px; }
+    .fld label { display: block; font-size: 12px; font-weight: 800; color: #334155; margin-bottom: 4px; }
+    #toastBox { position: fixed; bottom: 78px; left: 16px; right: 16px; z-index: 99999; display: flex; flex-direction: column; gap: 8px; }
+    .toast { padding: 10px 14px; border-radius: 12px; color: #fff; font-weight: 800; font-size: 13px; text-align: center; box-shadow: 0 8px 20px rgba(0,0,0,.22); }
   </style>
 </head>
 <body>
   <div class="hdr">
-    <h1>★ الولاء والحجوزات والسندات</h1>
-    <div style="display:flex;gap:6px;">
-      <a href="add_order_ph.html?mode=reservation">+ حجز</a>
-      <a href="orders.html">الطلبات</a>
-    </div>
+    <h1>📦 الولاء والحجوزات والسندات</h1>
+    <button class="btn" style="background:rgba(255,255,255,.16);color:#fff;" onclick="window.location.href='/phone/add_order_ph.html?mode=reservation'">➕ حجز</button>
   </div>
-
-  <div class="kpis" id="mKpis"></div>
 
   <div class="tabs">
-    <button class="tbtn active" onclick="mTab('rsv',this)">📌 الحجوزات</button>
-    <button class="tbtn" onclick="mTab('vouch',this)">💰 السندات</button>
-    <button class="tbtn" onclick="mTab('loy',this)">★ النقاط</button>
-    <button class="tbtn" onclick="mTab('cp',this)">🎟️ فحص كوبون</button>
+    <button class="tab active" data-t="rsv" onclick="PRLV.tab('rsv')">📦 الحجوزات</button>
+    <button class="tab" data-t="vch" onclick="PRLV.tab('vch')">🧾 السندات (2102)</button>
+    <button class="tab" data-t="loy" onclick="PRLV.tab('loy')">⭐ النقاط</button>
+    <button class="tab" data-t="coup" onclick="PRLV.tab('coup')">🎟️ الكوبونات</button>
   </div>
 
-  <div id="sec-rsv" class="sec active"><div id="mRsvList">جاري التحميل...</div></div>
+  <div class="wrap">
+    <div id="p-rsv" class="pane active">
+      <div style="display:flex;gap:8px;margin-bottom:10px;">
+        <select id="rsvSt" class="inp" style="flex:1;" onchange="PRLV.loadRsv()">
+          <option value="open" selected>الحجوزات المفتوحة</option>
+          <option value="pending_reserve">بانتظار التأكيد</option>
+          <option value="confirmed">محجوز ومؤكد</option>
+          <option value="partial_converted">محوّل جزئياً</option>
+          <option value="converted">محوّل لطلب</option>
+          <option value="cancelled">ملغي</option>
+          <option value="all">الكل</option>
+        </select>
+        <button class="btn btn-ghost" onclick="PRLV.loadRsv()">🔄</button>
+      </div>
+      <div id="rsvList"></div>
+    </div>
 
-  <div id="sec-vouch" class="sec">
-    <div class="card">
-      <strong>إصدار سند قبض / صرف عربون عن بُعد</strong>
-      <input id="mvPhone" placeholder="رقم هاتف العميل..." style="margin-top:8px;" />
-      <button class="btn" style="background:var(--primary);width:100%;" onclick="mFindCustForVouch()">بحث عن العميل</button>
-      <div id="mvCustArea" style="margin-top:10px;"></div>
+    <div id="p-vch" class="pane">
+      <div style="display:flex;gap:8px;margin-bottom:10px;">
+        <button class="btn btn-success" style="flex:1;justify-content:center;" onclick="PRLV.openNewVoucher()">➕ إصدار سند قبض / صرف</button>
+        <button class="btn btn-ghost" onclick="PRLV.loadVch()">🔄</button>
+      </div>
+      <div id="vchList"></div>
+    </div>
+
+    <div id="p-loy" class="pane">
+      <input id="loyQ" class="inp" style="margin-bottom:10px;" placeholder="بحث بالعميل أو الهاتف..." oninput="PRLV.renderLoy()">
+      <div id="loyList"></div>
+    </div>
+
+    <div id="p-coup" class="pane">
+      <div style="display:flex;gap:8px;margin-bottom:10px;">
+        <button class="btn btn-primary" style="flex:1;justify-content:center;" onclick="PRLV.openNewCoupon()">➕ كوبون خصم جديد</button>
+        <button class="btn btn-ghost" onclick="PRLV.loadCoup()">🔄</button>
+      </div>
+      <div id="coupList"></div>
     </div>
   </div>
 
-  <div id="sec-loy" class="sec">
-    <div class="card">
-      <strong>استعلام وإرسال كشف نقاط العميل</strong>
-      <input id="mlPhone" placeholder="رقم هاتف العميل..." style="margin-top:8px;" />
-      <button class="btn" style="background:var(--primary);width:100%;" onclick="mLookupLoyalty()">عرض النقاط</button>
-      <div id="mlResult" style="margin-top:10px;"></div>
-    </div>
-  </div>
+  <div id="toastBox"></div>
 
-  <div id="sec-cp" class="sec">
-    <div class="card">
-      <strong>فحص صلاحية كوبون الخصم</strong>
-      <input id="mcCode" placeholder="أدخل كود الكوبون..." style="margin-top:8px;" />
-      <input id="mcSub" type="number" placeholder="قيمة الطلب (ريال)" value="10000" />
-      <button class="btn" style="background:var(--green);width:100%;" onclick="mValidateCoupon()">تحقق من الكوبون</button>
-      <div id="mcRes" style="margin-top:10px;font-weight:700;"></div>
-    </div>
-  </div>
-
-  <script src="/api-client.js?v=1.0.3"></script>
-  <script src="phone-nav.js?v=20261221-v31"></script>
   <script>
-    const API = (window.API_BASE_URL || window.POSApiClient?.getBaseUrl?.() || window.apiClient?.baseUrl || localStorage.getItem('posApiBase') || 'https://api.ibnalmukhtar.com').replace(/\/$/, '');
-    const hdr = (j=false) => { const h={ Authorization:'Bearer '+(localStorage.getItem('pos_token')||localStorage.getItem('token')||'') }; if(j) h['Content-Type']='application/json'; return h; };
-    const esc = v => String(v??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
-    const fmt = v => Number(v||0).toLocaleString('en-US',{maximumFractionDigits:2});
+  (function () {
+    'use strict';
+    const S = { rsv: [], vch: [], custs: [], coups: [], wallets: [] };
+    const STATUS_AR = {
+      pending_reserve: 'بانتظار التأكيد', confirmed: 'محجوز ومؤكد',
+      partial_converted: 'محوّل جزئياً', converted: 'محوّل لطلب',
+      cancelled: 'ملغي', expired: 'منتهي'
+    };
 
-    function mTab(id, btn) {
-      document.querySelectorAll('.sec').forEach(s => s.classList.remove('active'));
-      document.querySelectorAll('.tbtn').forEach(b => b.classList.remove('active'));
-      document.getElementById('sec-'+id)?.classList.add('active');
-      if (btn) btn.classList.add('active');
+    function apiBase() {
+      if (window.API_BASE_URL) return String(window.API_BASE_URL).replace(/\/$/, '');
+      if (window.POSApiClient && typeof window.POSApiClient.getBaseUrl === 'function') return String(window.POSApiClient.getBaseUrl() || '').replace(/\/$/, '');
+      return String(localStorage.getItem('posApiBase') || '').replace(/\/$/, '');
+    }
+    function hdr(json) {
+      const t = localStorage.getItem('pos_token') || localStorage.getItem('token') || '';
+      const h = { Authorization: `Bearer ${t}` };
+      if (json) h['Content-Type'] = 'application/json';
+      return h;
+    }
+    function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m])); }
+    function fmtNum(v) { return Number(v || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+    function fmtDate(d) {
+      if (!d) return '—';
+      try { const dt = new Date(d); return isNaN(dt.getTime()) ? String(d) : dt.toLocaleString('ar-YE', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }); }
+      catch (_) { return String(d); }
+    }
+    function toast(msg, type) {
+      const b = document.getElementById('toastBox');
+      const el = document.createElement('div');
+      el.className = 'toast';
+      el.style.background = type === 'error' ? '#dc2626' : (type === 'success' ? '#15803d' : '#0f172a');
+      el.textContent = msg; b.appendChild(el); setTimeout(() => el.remove(), 3400);
+    }
+    function openSheet(html, id) {
+      const sid = id || 'sh1'; closeSheet(sid);
+      const bg = document.createElement('div'); bg.id = sid; bg.className = 'sheet-bg';
+      bg.innerHTML = `<div class="sheet">${html}</div>`;
+      bg.addEventListener('click', e => { if (e.target === bg) closeSheet(sid); });
+      document.body.appendChild(bg);
+    }
+    function closeSheet(id) { const el = document.getElementById(id || 'sh1'); if (el) el.remove(); }
+
+    async function ensureWallets() {
+      if (S.wallets.length) return S.wallets;
+      try { const r = await fetch(`${apiBase()}/wallets`, { headers: hdr() }); const d = await r.json(); S.wallets = Array.isArray(d) ? d : (d.wallets || d.data || []); } catch (_) {}
+      return S.wallets;
+    }
+    async function ensureCusts() {
+      if (S.custs.length) return S.custs;
+      try { const r = await fetch(`${apiBase()}/online-customers?limit=250`, { headers: hdr() }); const d = await r.json(); S.custs = Array.isArray(d) ? d : (d.customers || d.data || []); } catch (_) {}
+      return S.custs;
     }
 
-    async function loadMKpis() {
-      try {
-        const r = await fetch(API + '/loyalty/analytics', { headers: hdr() });
-        if (!r.ok) return;
-        const d = await r.json();
-        document.getElementById('mKpis').innerHTML = [
-          { l:'النقاط المتاحة', v:`${fmt(d.active_points)} (${fmt(d.active_points_value)} ر.ي)`, c:'#7c3aed' },
-          { l:'نقاط معلّقة', v:`${fmt(d.pending_points)} نقطة`, c:'#be185d' },
-          { l:'رصيد العربون', v:`${fmt(d.deposits_total)} ر.ي`, c:'#d97706' },
-          { l:'حجوزات مفتوحة', v:`${Number(d.open_reservations_count||0)} (${fmt(d.open_reservations_value)} ر.ي)`, c:'#0f766e' }
-        ].map(k => `<div class="kpi" style="border-right-color:${k.c};"><div class="l">${k.l}</div><div class="v" style="color:${k.c};">${k.v}</div></div>`).join('');
-      } catch (_) {}
+    function tab(t) {
+      document.querySelectorAll('.tab').forEach(b => b.classList.toggle('active', b.dataset.t === t));
+      document.querySelectorAll('.pane').forEach(p => p.classList.toggle('active', p.id === `p-${t}`));
+      if (t === 'rsv') loadRsv();
+      else if (t === 'vch') loadVch();
+      else if (t === 'loy') loadLoy();
+      else if (t === 'coup') loadCoup();
     }
 
-    async function loadMRsv() {
-      const box = document.getElementById('mRsvList');
+    async function loadRsv() {
+      const host = document.getElementById('rsvList');
+      host.innerHTML = '<div class="card" style="text-align:center;color:#64748b;">جاري التحميل...</div>';
       try {
-        const r = await fetch(API + '/online-reservations?status=open', { headers: hdr() });
+        const st = document.getElementById('rsvSt').value;
+        const r = await fetch(`${apiBase()}/online-reservations?status=${encodeURIComponent(st)}`, { headers: hdr() });
         const d = await r.json();
-        const rows = d.reservations || [];
-        box.innerHTML = rows.length ? rows.map(rv => {
-          const items = (rv.items||[]).filter(i=>i.status!=='cancelled').map(i=>`${esc(i.product_name)} × ${i.quantity}`).join('، ');
-          const rem = Math.max(0, Number(rv.total_amount||0) - Number(rv.deposit_amount||0));
-          return `<div class="card">
-            <div style="display:flex;justify-content:space-between;"><strong>${esc(rv.reservation_number)} — ${esc(rv.customer_name||'')}</strong><span style="font-size:0.75rem;color:#7c3aed;font-weight:700;">${esc(rv.status)}</span></div>
-            <div style="font-size:0.82rem;margin:6px 0;color:#475569;">${items||'—'}</div>
-            <div style="font-size:0.82rem;font-weight:700;">الإجمالي: ${fmt(rv.total_amount)} | عربون: <span style="color:#16a34a;">${fmt(rv.deposit_amount)}</span> | متبقي: <span style="color:#d97706;">${fmt(rem)}</span></div>
-            <div class="row">
-              ${rv.status==='pending_reserve'?`<button class="btn" style="background:#16a34a;flex:1;" onclick="mConfirm(${rv.id})">تأكيد</button>`:''}
-              <button class="btn" style="background:#2563eb;flex:1;" onclick="location.href='add_order_ph.html?reservation_id=${rv.id}'">تحويل لطلب</button>
-              <button class="btn" style="background:#d97706;flex:1;" onclick="mDep(${rv.id},${rv.online_customer_id})">💰 سند عربون</button>
+        if (!r.ok) throw new Error(d.error || 'تعذر التحميل');
+        S.rsv = d.reservations || [];
+        if (!S.rsv.length) { host.innerHTML = '<div class="card" style="text-align:center;color:#64748b;padding:28px;">لا توجد حجوزات.</div>'; return; }
+        host.innerHTML = S.rsv.map(x => {
+          const dep = Number(x.deposit_amount || 0), tot = Number(x.total_amount || 0), rem = Math.max(0, tot - dep);
+          const isOpen = ['pending_reserve', 'confirmed', 'partial_converted'].includes(x.status);
+          return `
+            <div class="card">
+              <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
+                <div>
+                  <div style="font-weight:900;font-size:15px;">${esc(x.reservation_number || '#' + x.id)}</div>
+                  <div style="font-size:13px;font-weight:700;margin-top:2px;">${esc(x.customer_name || 'عميل')} • <span dir="ltr">${esc(x.customer_phone || '—')}</span></div>
+                </div>
+                <span class="pill st-${esc(x.status)}">${esc(STATUS_AR[x.status] || x.status)}</span>
+              </div>
+              <div style="display:flex;justify-content:space-between;margin-top:9px;padding-top:8px;border-top:1px solid #f1f5f9;font-size:12.5px;">
+                <div>الإجمالي: <strong>${fmtNum(tot)}</strong></div>
+                <div style="color:${(tot > 0 && rem <= 0.01) ? '#059669' : (dep > 0 ? '#15803d' : '#64748b')};">${(tot > 0 && rem <= 0.01) ? '<strong>✅ محاسب جاهز</strong>' : (dep > 0 ? `عربون: <strong>${fmtNum(dep)}</strong>` : 'بدون عربون')}</div>
+                <div>المتبقي: <strong>${fmtNum(rem)}</strong></div>
+              </div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;">
+                <button class="btn btn-primary" style="flex:1;justify-content:center;" onclick="PRLV.openRsv(${x.id})">👁️ عرض الحجز</button>
+                <button class="btn btn-ghost" onclick="PRLV.rcpt(${x.id},'print')">🖨️</button>
+                <button class="btn btn-wa" onclick="PRLV.rcpt(${x.id},'wa')">💬</button>
+                ${isOpen ? `<button class="btn btn-amber" onclick="window.location.href='/phone/add_order_ph.html?reservation_id=${x.id}'">🚚 تحويل</button>` : ''}
+              </div>
+            </div>`;
+        }).join('');
+      } catch (e) { toast(e.message, 'error'); }
+    }
+
+    function findRsv(id) { return S.rsv.find(x => Number(x.id) === Number(id)) || null; }
+
+    function openRsv(id) {
+      const r = findRsv(id);
+      if (!r) return;
+      const dep = Number(r.deposit_amount || 0), tot = Number(r.total_amount || 0), rem = Math.max(0, tot - dep);
+      const isOpen = ['pending_reserve', 'confirmed', 'partial_converted'].includes(r.status);
+      const canDel = ['pending_reserve', 'cancelled', 'expired'].includes(r.status) && dep <= 0 && !(r.vouchers && r.vouchers.length);
+      const itemsHtml = (r.items || []).map(it => `<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid #f1f5f9;font-size:13px;"><span>${esc(it.product_name || 'منتج')} × ${Number(it.quantity || 0)}</span><strong>${fmtNum(it.line_total || (Number(it.quantity || 0) * Number(it.unit_price || 0)))}</strong></div>`).join('') || '<div style="color:#64748b;">لا توجد أصناف</div>';
+      const vchHtml = (r.vouchers || []).map(v => `<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid #f1f5f9;font-size:12.5px;"><span>${esc(v.voucher_number || '')} (${esc(v.payment_method === 'wallet' ? (v.wallet_name || 'محفظة') : 'نقداً')})</span><strong style="color:#15803d;">${fmtNum(v.amount)}</strong></div>`).join('') || '<div style="color:#64748b;font-size:12.5px;">لا توجد سندات عربون</div>';
+
+      openSheet(`
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+          <strong style="font-size:16px;">${esc(r.reservation_number || '#' + r.id)}</strong>
+          <button class="btn btn-ghost" onclick="PRLV.closeSheet('sh1')">✕</button>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;">
+          <button class="btn btn-primary" onclick="PRLV.rcpt(${r.id},'print')">🖨️ طباعة</button>
+          <button class="btn btn-ghost" onclick="PRLV.rcpt(${r.id},'pdf')">📄 PDF</button>
+          <button class="btn btn-ghost" onclick="PRLV.rcpt(${r.id},'png')">🖼️ صورة</button>
+          <button class="btn btn-wa" onclick="PRLV.rcpt(${r.id},'wa')">💬 واتساب</button>
+          <button class="btn btn-tg" onclick="PRLV.rcpt(${r.id},'tg')">✈️ تيليجرام</button>
+        </div>
+        <div style="background:#f8fafc;border-radius:12px;padding:10px 12px;margin-bottom:12px;font-size:13px;">
+          <div><strong>${esc(r.customer_name || 'عميل')}</strong> • <span dir="ltr">${esc(r.customer_phone || '—')}</span></div>
+          <div style="margin-top:4px;">الإجمالي: <strong>${fmtNum(tot)}</strong> | العربون: <strong style="color:#15803d;">${fmtNum(dep)}</strong> | المتبقي: <strong>${fmtNum(rem)}</strong></div>
+        </div>
+        <div style="font-weight:800;margin-bottom:4px;">الأصناف</div>
+        <div style="margin-bottom:12px;">${itemsHtml}</div>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+          <strong>سندات العربون</strong>
+          ${isOpen ? `<button class="btn btn-success" onclick="PRLV.openDeposit(${r.id})">➕ تسجيل عربون</button>` : ''}
+        </div>
+        <div style="margin-bottom:14px;">${vchHtml}</div>
+        <div style="display:flex;gap:7px;flex-wrap:wrap;">
+          ${isOpen ? `<button class="btn btn-ghost" onclick="window.location.href='/phone/add_order_ph.html?edit_reservation_id=${r.id}'">✏️ تعديل</button>` : ''}
+          ${r.status === 'pending_reserve' ? `<button class="btn btn-success" onclick="PRLV.confirmRsv(${r.id})">✅ تأكيد</button>` : ''}
+          ${isOpen ? `<button class="btn btn-success" style="background:#059669;" onclick="PRLV.openDeliver(${r.id})">🤝 تسليم مباشر</button>` : ''}
+          ${isOpen ? `<button class="btn btn-amber" onclick="window.location.href='/phone/add_order_ph.html?reservation_id=${r.id}'">🚚 تحويل لطلب</button>` : ''}
+          ${(isOpen || canDel) ? `<button class="btn btn-danger" onclick="PRLV.openCancel(${r.id})">${isOpen ? '❌ إلغاء / حذف' : '🗑️ حذف'}</button>` : ''}
+        </div>`, 'sh1');
+    }
+
+    async function openDeposit(id) {
+      const r = findRsv(id); if (!r) return;
+      const ws = await ensureWallets();
+      const rem = Math.max(0, Number(r.total_amount || 0) - Number(r.deposit_amount || 0));
+      openSheet(`
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;"><strong>تسجيل سند عربون</strong><button class="btn btn-ghost" onclick="PRLV.closeSheet('sh2')">✕</button></div>
+        <div class="fld"><label>المبلغ</label><input type="number" id="mDepA" class="inp" value="${rem > 0 ? rem : ''}"></div>
+        <div class="fld"><label>الطريقة</label><select id="mDepM" class="inp" onchange="document.getElementById('mDepW').style.display=(this.value==='wallet'?'block':'none')"><option value="cash">نقداً</option><option value="wallet">محفظة</option></select></div>
+        <div id="mDepW" style="display:none;">
+          <div class="fld"><label>المحفظة</label><select id="mDepWI" class="inp">${ws.map(w => `<option value="${w.id}">${esc(w.name)}</option>`).join('')}</select></div>
+          <div class="fld"><label>رقم المرجع</label><input id="mDepR" class="inp"></div>
+        </div>
+        <button class="btn btn-success" style="width:100%;justify-content:center;padding:11px;" onclick="PRLV.saveDeposit(${r.id})">💾 حفظ السند</button>`, 'sh2');
+    }
+
+    async function saveDeposit(id) {
+      const r = findRsv(id); if (!r) return;
+      const amt = Number(document.getElementById('mDepA').value || 0);
+      if (!(amt > 0)) return toast('أدخل مبلغاً صحيحاً', 'error');
+      const pm = document.getElementById('mDepM').value;
+      try {
+        const res = await fetch(`${apiBase()}/online-customers/${r.online_customer_id}/vouchers`, {
+          method: 'POST', headers: hdr(true),
+          body: JSON.stringify({
+            voucher_type: 'receipt_deposit', reservation_id: r.id, amount: amt, payment_method: pm,
+            wallet_id: pm === 'wallet' ? Number(document.getElementById('mDepWI').value || 0) : null,
+            reference_no: pm === 'wallet' ? (document.getElementById('mDepR').value.trim() || null) : null,
+            note: `عربون للحجز ${r.reservation_number}`
+          })
+        });
+        const d = await res.json();
+        if (!res.ok) throw new Error(d.error || 'فشل الحفظ');
+        closeSheet('sh2'); toast('تم تسجيل العربون', 'success');
+        await loadRsv(); openRsv(id);
+      } catch (e) { toast(e.message, 'error'); }
+    }
+
+    function openCancel(id) {
+      const r = findRsv(id); if (!r) return;
+      const dep = Number(r.deposit_amount || 0);
+      const isOpen = ['pending_reserve', 'confirmed', 'partial_converted'].includes(r.status);
+      const canDel = ['pending_reserve', 'cancelled', 'expired'].includes(r.status) && dep <= 0 && !(r.vouchers && r.vouchers.length);
+      openSheet(`
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;"><strong style="color:#b91c1c;">إلغاء / حذف الحجز</strong><button class="btn btn-ghost" onclick="PRLV.closeSheet('sh2')">✕</button></div>
+        ${isOpen ? `<div class="fld"><label>سبب الإلغاء</label><input id="mCanR" class="inp" placeholder="اكتب السبب..."></div>` : ''}
+        <div style="display:flex;gap:8px;">
+          ${canDel ? `<button class="btn btn-ghost" style="color:#dc2626;flex:1;justify-content:center;" onclick="PRLV.delRsv(${r.id})">🗑️ حذف نهائي</button>` : ''}
+          ${isOpen ? `<button class="btn btn-danger" style="flex:1;justify-content:center;" onclick="PRLV.doCancel(${r.id})">تأكيد الإلغاء</button>` : ''}
+        </div>`, 'sh2');
+    }
+
+    async function doCancel(id) {
+      try {
+        const res = await fetch(`${apiBase()}/online-reservations/${id}/cancel`, { method: 'POST', headers: hdr(true), body: JSON.stringify({ reason: document.getElementById('mCanR')?.value?.trim() || 'إلغاء' }) });
+        const d = await res.json();
+        if (!res.ok) throw new Error(d.error || 'فشل الإلغاء');
+        closeSheet('sh2'); closeSheet('sh1'); toast('تم إلغاء الحجز', 'success'); loadRsv();
+      } catch (e) { toast(e.message, 'error'); }
+    }
+
+    async function delRsv(id) {
+      try {
+        const res = await fetch(`${apiBase()}/online-reservations/${id}`, { method: 'DELETE', headers: hdr() });
+        const d = await res.json();
+        if (!res.ok) throw new Error(d.error || 'فشل الحذف');
+        closeSheet('sh2'); closeSheet('sh1'); toast('تم حذف الحجز نهائياً', 'success'); loadRsv();
+      } catch (e) { toast(e.message, 'error'); }
+    }
+
+    async function confirmRsv(id) {
+      try {
+        const res = await fetch(`${apiBase()}/online-reservations/${id}/confirm`, { method: 'POST', headers: hdr(true), body: '{}' });
+        const d = await res.json();
+        if (!res.ok) throw new Error(d.error || 'فشل التأكيد');
+        toast('تم تأكيد الحجز', 'success'); await loadRsv(); openRsv(id);
+      } catch (e) { toast(e.message, 'error'); }
+    }
+
+    function rcpt(id, act) {
+      const r = findRsv(id); if (!r || !window.RsvReceiptEngine) return;
+      if (act === 'print') window.RsvReceiptEngine.print(r);
+      else if (act === 'pdf') window.RsvReceiptEngine.savePdf(r);
+      else if (act === 'png') window.RsvReceiptEngine.exportPng(r);
+      else if (act === 'wa') window.RsvReceiptEngine.shareWhatsApp(r);
+      else if (act === 'tg') window.RsvReceiptEngine.shareTelegram(r);
+    }
+
+    async function loadVch() {
+      const host = document.getElementById('vchList');
+      host.innerHTML = '<div class="card" style="text-align:center;color:#64748b;">جاري التحميل...</div>';
+      try {
+        const r = await fetch(`${apiBase()}/online-vouchers?limit=120`, { headers: hdr() });
+        const d = await r.json();
+        S.vch = Array.isArray(d) ? d : (d.vouchers || d.rows || []);
+        host.innerHTML = S.vch.map(v => `
+          <div class="card">
+            <div style="display:flex;justify-content:space-between;"><strong>${esc(v.voucher_number || '#' + v.id)}</strong><strong style="color:#15803d;">${fmtNum(v.amount)}</strong></div>
+            <div style="font-size:12.5px;color:#475569;margin-top:4px;">${esc(v.customer_name || '')} • ${esc(v.payment_method === 'wallet' ? 'محفظة' : 'نقداً')} • ${esc(fmtDate(v.created_at))}</div>
+            ${v.note ? `<div style="font-size:12px;color:#64748b;margin-top:3px;">${esc(v.note)}</div>` : ''}
+          </div>`).join('') || '<div class="card" style="text-align:center;color:#64748b;">لا توجد سندات.</div>';
+      } catch (e) { toast(e.message, 'error'); }
+    }
+
+    async function openNewVoucher() {
+      const [cs, ws] = await Promise.all([ensureCusts(), ensureWallets()]);
+      openSheet(`
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;"><strong>إصدار سند قبض / صرف</strong><button class="btn btn-ghost" onclick="PRLV.closeSheet('sh1')">✕</button></div>
+        <div class="fld"><label>العميل</label><select id="pvC" class="inp">${cs.map(c => `<option value="${c.id}">${esc(c.name || 'عميل')} (${esc(c.phone || '')})</option>`).join('')}</select></div>
+        <div class="fld"><label>النوع</label><select id="pvT" class="inp"><option value="receipt_deposit">سند قبض عربون</option><option value="refund_deposit">سند رد عربون</option></select></div>
+        <div class="fld"><label>المبلغ</label><input type="number" id="pvA" class="inp"></div>
+        <div class="fld"><label>الطريقة</label><select id="pvM" class="inp" onchange="document.getElementById('pvW').style.display=(this.value==='wallet'?'block':'none')"><option value="cash">نقداً</option><option value="wallet">محفظة</option></select></div>
+        <div id="pvW" style="display:none;"><div class="fld"><label>المحفظة</label><select id="pvWI" class="inp">${ws.map(w => `<option value="${w.id}">${esc(w.name)}</option>`).join('')}</select></div></div>
+        <div class="fld"><label>ملاحظة</label><input id="pvN" class="inp"></div>
+        <button class="btn btn-success" style="width:100%;justify-content:center;padding:11px;" onclick="PRLV.saveNewVoucher()">💾 حفظ</button>`, 'sh1');
+    }
+
+    async function saveNewVoucher() {
+      const cid = Number(document.getElementById('pvC').value || 0), amt = Number(document.getElementById('pvA').value || 0);
+      if (!cid || !(amt > 0)) return toast('أكمل البيانات المطلوبة', 'error');
+      const pm = document.getElementById('pvM').value;
+      try {
+        const r = await fetch(`${apiBase()}/online-customers/${cid}/vouchers`, {
+          method: 'POST', headers: hdr(true),
+          body: JSON.stringify({ voucher_type: document.getElementById('pvT').value, amount: amt, payment_method: pm, wallet_id: pm === 'wallet' ? Number(document.getElementById('pvWI').value || 0) : null, note: document.getElementById('pvN').value.trim() })
+        });
+        const d = await r.json();
+        if (!r.ok) throw new Error(d.error || 'فشل الحفظ');
+        closeSheet('sh1'); toast('تم حفظ السند بنجاح', 'success'); loadVch();
+      } catch (e) { toast(e.message, 'error'); }
+    }
+
+    async function loadLoy() { S.custs = []; await ensureCusts(); renderLoy(); }
+    function renderLoy() {
+      const q = (document.getElementById('loyQ').value || '').trim().toLowerCase();
+      const rows = S.custs.filter(c => !q || String(c.name || '').toLowerCase().includes(q) || String(c.phone || '').includes(q));
+      document.getElementById('loyList').innerHTML = rows.slice(0, 80).map(c => `
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <div><strong>${esc(c.name || 'عميل')}</strong><div style="font-size:12px;color:#64748b;" dir="ltr">${esc(c.phone || '—')}</div></div>
+            <div style="text-align:left;"><div style="color:#d97706;font-weight:900;">⭐ ${fmtNum(c.points_balance)}</div><div style="color:#15803d;font-size:12px;">عربون: ${fmtNum(c.deposit_balance_cache)}</div></div>
+          </div>
+        </div>`).join('') || '<div class="card" style="text-align:center;color:#64748b;">لا يوجد عملاء.</div>';
+    }
+
+    async function loadCoup() {
+      try {
+        const r = await fetch(`${apiBase()}/coupons`, { headers: hdr() });
+        const d = await r.json();
+        S.coups = Array.isArray(d) ? d : (d.coupons || d.rows || []);
+        document.getElementById('coupList').innerHTML = S.coups.map(c => `
+          <div class="card">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <strong>${esc(c.code)}</strong>
+              <span class="pill ${Number(c.is_active) === 1 ? 'st-confirmed' : 'st-expired'}">${Number(c.is_active) === 1 ? 'فعّال' : 'متوقف'}</span>
             </div>
-          </div>`;
-        }).join('') : '<div class="card" style="text-align:center;color:#64748b;">لا توجد حجوزات مفتوحة</div>';
-      } catch (e) { box.innerHTML = `<div class="card" style="color:#dc2626;">${esc(e.message)}</div>`; }
+            <div style="font-size:12.5px;color:#475569;margin-top:4px;">القيمة: ${c.discount_type === 'percent' ? c.discount_value + '%' : fmtNum(c.discount_value)} | الاستخدام: ${Number(c.used_count || 0)}</div>
+          </div>`).join('') || '<div class="card" style="text-align:center;color:#64748b;">لا توجد كوبونات.</div>';
+      } catch (e) { toast(e.message, 'error'); }
     }
 
-    async function mConfirm(id) {
-      const r = await fetch(API+`/online-reservations/${id}/confirm`,{method:'POST',headers:hdr(true),body:'{}'});
-      if (r.ok) { loadMRsv(); loadMKpis(); }
-    }
-    async function mDep(rsvId, custId) {
-      const amount = Number(prompt('مبلغ سند القبض السحابي:') || 0);
-      if (!amount || amount <= 0) return;
-      const isW = confirm('دفع عبر محفظة؟ (موافق = محفظة | إلغاء = نقداً)');
-      const ref = isW ? (prompt('رقم المرجع (اختياري):') || '') : '';
-      const r = await fetch(API+`/online-customers/${custId}/vouchers`,{method:'POST',headers:hdr(true),body:JSON.stringify({voucher_type:'receipt_deposit',amount,payment_method:isW?'wallet':'cash',wallet_reference:ref||null,reservation_id:rsvId,note:`عربون حجز #${rsvId}`})});
-      if (r.ok) { alert('تم إصدار السند السحابي بنجاح'); loadMRsv(); loadMKpis(); } else alert('تعذر إصدار السند');
+    function openNewCoupon() {
+      openSheet(`
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;"><strong>كوبون خصم جديد</strong><button class="btn btn-ghost" onclick="PRLV.closeSheet('sh1')">✕</button></div>
+        <div class="fld"><label>الكود</label><input id="pcC" class="inp" placeholder="EID10"></div>
+        <div class="fld"><label>النوع</label><select id="pcT" class="inp"><option value="percent">نسبة %</option><option value="fixed">مبلغ ثابت</option></select></div>
+        <div class="fld"><label>القيمة</label><input type="number" id="pcV" class="inp"></div>
+        <button class="btn btn-primary" style="width:100%;justify-content:center;padding:11px;" onclick="PRLV.saveNewCoupon()">💾 إنشاء</button>`, 'sh1');
     }
 
-    async function mFindCustForVouch() {
-      const ph = document.getElementById('mvPhone').value.trim();
-      const area = document.getElementById('mvCustArea');
-      if (!ph) return;
-      const r = await fetch(API + '/online-customers/lookup?phone=' + encodeURIComponent(ph), { headers: hdr() });
-      const d = await r.json().catch(()=>({}));
-      const c = d.customer || d;
-      if (!c || !c.id) { area.innerHTML = '<div style="color:#dc2626;">العميل غير موجود</div>'; return; }
-      const vr = await fetch(API + `/online-customers/${c.id}/vouchers`, { headers: hdr() });
-      const vd = await vr.json().catch(()=>({}));
-      area.innerHTML = `<div style="margin-bottom:8px;"><strong>${esc(c.name)}</strong> — رصيد العربون: <strong style="color:#16a34a;">${fmt(vd.deposit_balance)} ريال</strong></div>
-        <div class="row">
-          <button class="btn" style="background:#16a34a;flex:1;" onclick="mIssueVouch(${c.id},'receipt_deposit')">+ سند قبض</button>
-          <button class="btn" style="background:#dc2626;flex:1;" onclick="mIssueVouch(${c.id},'payment_refund')">- سند صرف</button>
-        </div>`;
+    async function saveNewCoupon() {
+      const code = document.getElementById('pcC').value.trim().toUpperCase(), val = Number(document.getElementById('pcV').value || 0);
+      if (!code || !(val > 0)) return toast('أكمل البيانات', 'error');
+      try {
+        const r = await fetch(`${apiBase()}/coupons`, { method: 'POST', headers: hdr(true), body: JSON.stringify({ code, title: code, discount_type: document.getElementById('pcT').value, discount_value: val }) });
+        const d = await r.json();
+        if (!r.ok) throw new Error(d.error || 'فشل الإنشاء');
+        closeSheet('sh1'); toast('تم إنشاء الكوبون', 'success'); loadCoup();
+      } catch (e) { toast(e.message, 'error'); }
     }
 
-    async function mIssueVouch(custId, type) {
-      const amount = Number(prompt('المبلغ:') || 0);
-      if (!amount || amount <= 0) return;
-      const note = prompt('ملاحظة:') || '';
-      const r = await fetch(API+`/online-customers/${custId}/vouchers`,{method:'POST',headers:hdr(true),body:JSON.stringify({voucher_type:type,amount,payment_method:'cash',note})});
-      if (r.ok) { alert('تم حفظ السند السحابي'); mFindCustForVouch(); loadMKpis(); } else alert('فشل حفظ السند');
+
+    async function openDeliver(id) {
+      const r = findRsv(id); if (!r) return;
+      const tot = Number(r.total_amount || 0), dep = Number(r.deposit_amount || 0), rem = Math.max(0, tot - dep);
+      openSheet(`
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;"><strong style="color:#065f46;">🤝 تسليم مباشر / موصل خاص</strong><button class="btn btn-ghost" onclick="PRLV.closeSheet('sh2')">✕</button></div>
+        <div style="background:#f0fdf4;border:1px solid #86efac;border-radius:10px;padding:10px;margin-bottom:10px;font-size:13px;">
+          <div>الإجمالي: <strong>${fmtNum(tot)}</strong> | العربون: <strong style="color:#15803d;">${fmtNum(dep)}</strong></div>
+          <div style="font-weight:900;margin-top:4px;color:${rem <= 0.01 ? '#059669' : '#1e3a8a'};">${rem <= 0.01 ? '✅ محاسب جاهز (مدفوع بالكامل)' : 'المتبقي للتحصيل: ' + fmtNum(rem)}</div>
+        </div>
+        ${dep > 0 ? `<label style="display:flex;gap:8px;align-items:center;font-weight:800;font-size:13px;margin-bottom:10px;"><input type="checkbox" id="pDlvUseDep" checked> خصم العربون من التسليم</label>` : ''}
+        ${rem > 0.01 ? `<div class="fld"><label>طريقة تحصيل المتبقي</label><select id="pDlvPm" class="inp"><option value="cash">نقداً</option><option value="wallet">محفظة</option></select></div>` : ''}
+        <div class="fld"><label>اسم المستلم / الموصل الخاص</label><input id="pDlvName" class="inp" value="${esc(r.customer_name || '')}"></div>
+        <div class="fld"><label>هاتف المستلم</label><input id="pDlvPhone" class="inp" value="${esc(r.customer_phone || '')}"></div>
+        <button class="btn btn-success" style="background:#059669;width:100%;justify-content:center;padding:11px;" onclick="PRLV.doDeliver(${r.id})">✅ تأكيد التسليم الفوري</button>`, 'sh2');
     }
 
-    async function mLookupLoyalty() {
-      const ph = document.getElementById('mlPhone').value.trim();
-      const res = document.getElementById('mlResult');
-      if (!ph) return;
-      const r = await fetch(API + '/online-customers/lookup?phone=' + encodeURIComponent(ph), { headers: hdr() });
-      const d = await r.json().catch(()=>({}));
-      const c = d.customer || d;
-      if (!c || !c.id) { res.innerHTML = '<div style="color:#dc2626;">العميل غير موجود</div>'; return; }
-      res.innerHTML = `<div><strong>${esc(c.name)}</strong><br/>✅ متاح: <strong style="color:#7c3aed;">${fmt(c.points_balance)} نقطة</strong> | ⏳ معلّق: ${fmt(c.points_pending)} | 💰 عربون: ${fmt(c.deposit_balance_cache)} ر.ي</div>`;
+    async function doDeliver(id) {
+      const useDepEl = document.getElementById('pDlvUseDep');
+      try {
+        const res = await fetch(`${apiBase()}/online-reservations/${id}/deliver`, {
+          method: 'POST', headers: hdr(true),
+          body: JSON.stringify({
+            use_deposit: useDepEl ? useDepEl.checked : true,
+            payment_method: document.getElementById('pDlvPm')?.value || 'cash',
+            recipient_name: document.getElementById('pDlvName')?.value?.trim() || '',
+            recipient_phone: document.getElementById('pDlvPhone')?.value?.trim() || ''
+          })
+        });
+        const d = await res.json();
+        if (!res.ok) throw new Error(d.error || 'فشل التسليم');
+        closeSheet('sh2'); closeSheet('sh1');
+        toast(`تم التسليم المباشر بنجاح (طلب #${d.order_id})`, 'success');
+        loadRsv();
+      } catch (e) { toast(e.message, 'error'); }
     }
 
-    async function mValidateCoupon() {
-      const code = document.getElementById('mcCode').value.trim();
-      const subtotal = Number(document.getElementById('mcSub').value || 0);
-      const r = await fetch(API + '/coupons/validate', { method:'POST', headers:hdr(true), body:JSON.stringify({ code, subtotal }) });
-      const d = await r.json().catch(()=>({}));
-      const el = document.getElementById('mcRes');
-      el.style.color = d.valid ? '#16a34a' : '#dc2626';
-      el.textContent = d.valid ? `✅ الكوبون صالح — خصم ${fmt(d.discount_amount)} ريال` : `❌ ${d.error || 'غير صالح'}`;
-    }
-
-    loadMKpis();
-    loadMRsv();
+    window.PRLV = { openDeliver, doDeliver, tab, closeSheet, loadRsv, openRsv, openDeposit, saveDeposit, openCancel, doCancel, delRsv, confirmRsv, rcpt, loadVch, openNewVoucher, saveNewVoucher, loadLoy, renderLoy, loadCoup, openNewCoupon, saveNewCoupon };
+    loadRsv();
+  })();
   </script>
 </body>
 </html>

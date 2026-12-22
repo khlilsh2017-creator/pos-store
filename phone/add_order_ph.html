@@ -3071,15 +3071,47 @@
         // ================================================================
         //  تطبيع رقم الهاتف اليمني: إزالة رمز الدولة + التحقق من الطول
         // ================================================================
+        function toWesternDigits(str) {
+            return String(str || '')
+                .replace(/[٠-٩]/g, d => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+                .replace(/[۰-۹]/g, d => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)));
+        }
+
         function normalizeYemeniPhone(input) {
             if (!input) return '';
-            // احتفظ بالأرقام فقط
-            let digits = String(input).replace(/\D/g, '');
-            // خذ آخر 9 أرقام فقط — يحذف رمز الدولة والصفر تلقائيًا، ويعالج اللصق المزدوج
+            // تحويل الأرقام العربية والفارسية إلى إنجليزية أولاً
+            let digits = toWesternDigits(input).replace(/\D/g, '');
+            // إزالة رمز الدولة اليمني أو الصفر البادئ
+            if (digits.startsWith('00967') && digits.length >= 14) digits = digits.slice(5);
+            else if (digits.startsWith('967') && digits.length >= 12) digits = digits.slice(3);
+            if (digits.startsWith('0') && digits.length === 10 && digits[1] === '7') digits = digits.slice(1);
+            // خذ آخر 9 أرقام فقط — يعالج اللصق المزدوج
             if (digits.length > 9) {
                 digits = digits.slice(-9);
             }
             return digits;
+        }
+
+        // اللصق الذكي: يستخرج رقم الهاتف (حتى لو بأرقام عربية) ويضع باقي النص في العنوان
+        function smartParsePhoneAndText(rawText) {
+            const western = toWesternDigits(rawText || '').trim();
+            if (!western) return { phone: '', restText: '' };
+            // البحث عن رقم هاتف يمني (مع أو بدون 967 / +967 / 00967 / 0 / فواصل ومسافات)
+            const re = /(?:(?:\+|00)?\s*967[\s\-().]*)?0?(7[01378]\d(?:[\s\-().]*\d){6})/;
+            const m = western.match(re);
+            if (!m) {
+                const digitsOnly = western.replace(/\D/g, '');
+                if (digitsOnly.length >= 9 && !/[\u0600-\u06FFa-zA-Z]{2,}/.test(western)) {
+                    return { phone: normalizeYemeniPhone(digitsOnly), restText: '' };
+                }
+                return { phone: '', restText: western };
+            }
+            const phone = normalizeYemeniPhone(m[1] || m[0]);
+            const restText = (western.slice(0, m.index) + ' ' + western.slice(m.index + m[0].length))
+                .replace(/(?:رقم|جوال|هاتف|تلفون|تليفون|موبايل|واتس(?:اب)?|العنوان|عنوان)\s*[:：\-]?/gi, ' ')
+                .replace(/[\s\-–—_,،|\/]+/g, ' ')
+                .trim();
+            return { phone, restText };
         }
 
         function isValidYemeniPhone(input) {
@@ -3165,7 +3197,12 @@
             try {
                 return await fetch(url, { ...options, signal: controller.signal });
             } catch (error) {
-                if (error.name === 'AbortError') throw new Error('انتهت مهلة الاتصال بالسيرفر، يرجى التحقق من الإنترنت والمحاولة مجدداً');
+                if (error.name === 'AbortError') {
+                    const te = new Error('انتهت مهلة الاتصال بالسيرفر — جارٍ التحقق من حالة الطلب...');
+                    te.name = 'AbortError';
+                    te.isTimeout = true;
+                    throw te;
+                }
                 throw error;
             } finally {
                 window.clearTimeout(timeoutId);
@@ -5252,8 +5289,10 @@
                 setElementValue('modal-mainPhone', mainPhone);
             }
 
-            // 2. الاسم
-            setElementValue('modal-customerName', customer.name || '');
+            // 2. الاسم (لا تمسح ما كتبه المستخدم إذا كان الاسم فارغاً في قاعدة البيانات)
+            if (customer.name && String(customer.name).trim()) {
+                setElementValue('modal-customerName', customer.name);
+            }
 
             // 3. المحافظة
             const gov = customer.governorate || 'صنعاء';
@@ -5431,8 +5470,18 @@
                 const pasteData = (e.clipboardData || window.clipboardData)?.getData('text');
                 if (pasteData) {
                     e.preventDefault();
-                    const cleaned = normalizeYemeniPhone(pasteData);
+                    const parsed = smartParsePhoneAndText(pasteData);
+                    const cleaned = parsed.phone || normalizeYemeniPhone(pasteData);
                     this.value = cleaned;
+                    if (parsed.restText) {
+                        const addrEl = document.getElementById('modal-address');
+                        if (addrEl) {
+                            const cur = addrEl.value.trim();
+                            if (!cur) addrEl.value = parsed.restText;
+                            else if (!cur.includes(parsed.restText)) addrEl.value = cur + ' - ' + parsed.restText;
+                        }
+                        if (cleaned) showToast(`✨ تم فصل الرقم (${cleaned}) ووضع الباقي في العنوان`, 'info');
+                    }
                     debouncedCustomerSearch(cleaned);
                 } else {
                     setTimeout(() => debouncedCustomerSearch(this.value), 20);
@@ -5535,7 +5584,38 @@
             } catch (_) {}
             updateCustomerSummary();
             closeModal('customer-modal');
-            showToast('✅ تم تحديث بيانات العميل', 'success');
+            // ✅ حفظ مباشر إلى قاعدة البيانات عند الضغط على تأكيد (بدون انتظار إنشاء الطلب)
+            if (navigator.onLine) {
+                fetch(`${API}/online-customers/upsert`, {
+                    method: 'POST',
+                    headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        name: selectedCustomerData.name,
+                        phone: mainPhone,
+                        phones: [mainPhone, ...extraPhones],
+                        address: address,
+                        governorate: selectedCustomerData.governorate,
+                        delivery_type: selectedCustomerData.deliveryType
+                    })
+                }).then(r => r.json().catch(() => ({}))).then(res => {
+                    if (res && res.success && res.customer) {
+                        selectedCustomerData.id = res.customer.id;
+                        if (Array.isArray(customersCache)) {
+                            const idx = customersCache.findIndex(c => normalizeYemeniPhone(c.phone) === mainPhone);
+                            if (idx >= 0) customersCache[idx] = Object.assign(customersCache[idx], res.customer);
+                            else customersCache.unshift(res.customer);
+                        }
+                        if (typeof window.lookupRlvCustomerByPhone === 'function') window.lookupRlvCustomerByPhone(mainPhone);
+                        showToast(res.created ? '✅ تم تسجيل العميل في قاعدة البيانات' : '✅ تم تحديث بيانات العميل في قاعدة البيانات', 'success');
+                    } else {
+                        showToast('✅ تم تحديث بيانات العميل', 'success');
+                    }
+                }).catch(() => {
+                    showToast('✅ تم حفظ بيانات العميل محلياً', 'success');
+                });
+            } else {
+                showToast('✅ تم حفظ بيانات العميل محلياً', 'success');
+            }
             playSuccessSound();
         }
 
@@ -6962,11 +7042,18 @@
             return;
         }
 
+        // حفظ معرف طلب ثابت لمنع التكرار عند إعادة المحاولة
+        if (!editingOrderId) {
+            if (!window.__activeOrderClientReqId) {
+                window.__activeOrderClientReqId = payload.client_request_id || `ord-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+            }
+            payload.client_request_id = window.__activeOrderClientReqId;
+        }
         const res = await fetchWithTimeout(url, {
             method: method,
             headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
             body: JSON.stringify(payload)
-        });
+        }, 30000);
         const data = await res.json().catch(() => ({}));
         setProgress(100);
         setTimeout(() => setProgress(0), 500);
@@ -6974,6 +7061,7 @@
         const isOfflineQueued = data.offlineQueued || (res.headers && res.headers.get('X-Offline-Queued') === '1') || res.status === 202;
 
         if ((res.ok && data.success) || isOfflineQueued) {
+            window.__activeOrderClientReqId = null;
             const orderId = data.order_id || editingOrderId || (isOfflineQueued ? 'أوفلاين' : '');
             const invoiceNum = data.invoice_number || (data.order ? data.order.invoice_number : (isOfflineQueued ? 'قيد المزامنة' : ''));
             if (orderId) document.getElementById('display-order-id').innerText = orderId;
@@ -7013,6 +7101,36 @@
         }
     } catch (err) {
         if (lastSubmitFingerprint) safeRemoveItem('pos_last_order_fingerprint');
+        // ✅ قبل افتراض الفشل أو الحفظ أوفلاين عند انتهاء المهلة، نتحقق إن كان الطلب قد أُنشئ فعلاً على السيرفر
+        if (navigator.onLine && (err.name === 'AbortError' || err.isTimeout || err.message?.includes('fetch')) && !editingOrderId && payload.client_request_id) {
+            try {
+                const verifyRes = await fetchWithTimeout(url, {
+                    method: 'POST',
+                    headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                }, 12000);
+                const verifyData = await verifyRes.json().catch(() => ({}));
+                if (verifyRes.ok && verifyData.success) {
+                    window.__activeOrderClientReqId = null;
+                    const vOrderId = verifyData.order_id || '';
+                    const vInvNum = verifyData.invoice_number || '';
+                    if (vOrderId) document.getElementById('display-order-id').innerText = vOrderId;
+                    if (vInvNum) document.getElementById('display-invoice-number').innerText = vInvNum;
+                    playPosSound('success');
+                    showToast(`✅ تم حفظ الطلب بنجاح #${vOrderId}`, 'success', { sound: false });
+                    pendingInvoiceSnapshot = captureInvoiceSnapshot(vOrderId || payload.client_request_id, verifyData);
+                    pendingInvoiceIsDraft = false;
+                    resetOrderForm();
+                    lastSearchedPhone = '';
+                    foundCustomer = null;
+                    clearCustomerData();
+                    showCustomerStatus('', 'idle');
+                    fetchProducts('', selectedCategoryId);
+                    setTimeout(() => openInvoiceChoiceModal(), 0);
+                    return;
+                }
+            } catch (_) {}
+        }
         // إذا كان خطأ اتصال أو انقطاع مفاجئ للإنترنت
         if (!navigator.onLine || err.message?.includes('fetch') || err.message?.includes('NetworkError') || err.name === 'AbortError') {
             await saveOrderToOfflineQueue(payload, editingOrderId);
@@ -8008,20 +8126,32 @@
             showCustomerStatus('🔍 جاري البحث عن العميل...', 'loading');
             
             try {
-                const res = await fetch(
-                    `${API}/customers?search=${encodeURIComponent(phone)}&limit=1`,
-                    { headers: { 'Authorization': `Bearer ${token}` } }
-                );
-                
-                if (!res.ok) {
-                    throw new Error(`HTTP ${res.status}`);
+                let matched = null;
+                // 1. البحث في عملاء الأونلاين أولاً
+                try {
+                    const rOnline = await fetch(`${API}/online-customers/by-phone?phone=${encodeURIComponent(phone)}`, {
+                        headers: { 'Authorization': `Bearer ${token}` }
+                    });
+                    if (rOnline.ok) {
+                        const dOnline = await rOnline.json().catch(() => ({}));
+                        if (dOnline && dOnline.customer) matched = dOnline.customer;
+                    }
+                } catch (_) {}
+
+                // 2. احتياطي: البحث في جدول العملاء العام
+                if (!matched) {
+                    const res = await fetch(
+                        `${API}/customers?search=${encodeURIComponent(phone)}&limit=1`,
+                        { headers: { 'Authorization': `Bearer ${token}` } }
+                    );
+                    if (res.ok) {
+                        const data = await res.json().catch(() => ({}));
+                        if (Array.isArray(data.customers) && data.customers.length > 0) matched = data.customers[0];
+                    }
                 }
-                
-                const data = await res.json().catch(() => ({}));
-                const customers = data.customers || [];
-                
-                if (customers.length > 0) {
-                    foundCustomer = customers[0];
+
+                if (matched) {
+                    foundCustomer = matched;
                     fillCustomerData(foundCustomer);
                     showCustomerStatus(
                         `✅ تم العثور على: ${foundCustomer.name || 'عميل'}`,
@@ -8029,9 +8159,9 @@
                     );
                 } else {
                     foundCustomer = null;
-                    clearCustomerData();
+                    // ✅ لا نمسح الاسم أو العنوان الذي كتبه المستخدم مسبقاً عند إدخال رقم جديد!
                     showCustomerStatus(
-                        '🆕 عميل جديد — سيُسجَّل تلقائياً عند حفظ الطلب',
+                        '🆕 عميل جديد — سيُحفظ مباشرة عند الضغط على تأكيد',
                         'new'
                     );
                 }
@@ -8389,6 +8519,7 @@ function closeImageLightbox() {
     if (modal) modal.style.display = 'none';
 }
 </script>
-<script src="/phone/add-order-rlv.js?v=7"></script>
+<script src="/phone/rsv-receipt-engine.js?v=6"></script>
+<script src="/phone/add-order-rlv.js?v=8"></script>
 </body>
 </html>
