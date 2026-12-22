@@ -157,31 +157,34 @@
     }
   }
 
-  // 1. شريط التبديل البارز في أعلى الصفحة
+  // 1. مفتاح التبديل المدمج داخل الهيدر العلوي (بدون شريط إضافي مزدحم)
   function injectTopSwitcher() {
     if (document.getElementById('rlvTopBar')) return;
-    const header = document.querySelector('.page-header') || document.querySelector('main > div') || document.body.firstElementChild;
-    if (!header || !header.parentElement) return;
-
+    const header = document.querySelector('.page-header') || document.querySelector('.top-bar') || document.querySelector('header');
     const bar = document.createElement('div');
     bar.id = 'rlvTopBar';
-    bar.style.cssText = 'display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;background:var(--card-bg,var(--surface,#fff));border:1.5px solid var(--border,#cbd5e1);border-radius:12px;padding:10px 14px;margin:0 0 12px 0;box-shadow:0 2px 8px rgba(15,23,42,0.06);';
+    bar.style.cssText = 'display:inline-flex;align-items:center;gap:4px;background:var(--bg,rgba(15,23,42,0.06));border:1px solid var(--border,#cbd5e1);border-radius:10px;padding:3px;flex-wrap:nowrap;';
     bar.innerHTML = `
-      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-        <span style="font-size:0.84rem;font-weight:800;opacity:0.85;">نوع العملية:</span>
-        <button type="button" id="rlvModeOrder" class="btn btn-primary btn-sm" onclick="setRlvMode('order')" style="font-weight:700;padding:7px 14px;">
-          <i class="fas fa-truck"></i> طلب توصيل
-        </button>
-        <button type="button" id="rlvModeRsv" class="btn btn-outline btn-sm" onclick="setRlvMode('reservation')" style="font-weight:700;padding:7px 14px;">
-          <i class="fas fa-bookmark"></i> حجز منتج (مسوّق / عميل)
-        </button>
-      </div>
-      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-        <span id="rlvModeHint" style="font-size:0.78rem;color:var(--muted,#64748b);font-weight:600;">وضع الطلب العادي: مع توصيل ونقاط ولاء</span>
-        <span id="rlvCustBadge" style="font-size:0.8rem;font-weight:800;color:#7c3aed;"></span>
-      </div>
+      <button type="button" id="rlvModeOrder" class="btn btn-primary btn-sm" onclick="setRlvMode('order')" style="font-weight:700;padding:4px 9px;font-size:0.74rem;white-space:nowrap;border-radius:7px;min-height:auto;">
+        <i class="fas fa-truck"></i> طلب
+      </button>
+      <button type="button" id="rlvModeRsv" class="btn btn-outline btn-sm" onclick="setRlvMode('reservation')" style="font-weight:700;padding:4px 9px;font-size:0.74rem;white-space:nowrap;border-radius:7px;min-height:auto;">
+        <i class="fas fa-bookmark"></i> حجز
+      </button>
+      <span id="rlvCustBadge" style="font-size:0.7rem;font-weight:800;color:#7c3aed;padding:0 3px;"></span>
+      <span id="rlvModeHint" style="display:none;"></span>
     `;
-    header.parentElement.insertBefore(bar, header.nextSibling);
+    if (header) {
+      const actionsWrap = header.children && header.children.length > 1 ? header.children[1] : header;
+      if (actionsWrap && actionsWrap !== header) {
+        actionsWrap.insertBefore(bar, actionsWrap.firstChild);
+      } else {
+        header.appendChild(bar);
+      }
+      return;
+    }
+    const fallback = document.querySelector('main > div') || document.body.firstElementChild;
+    if (fallback && fallback.parentElement) fallback.parentElement.insertBefore(bar, fallback);
   }
 
   // 2. لوحة إعدادات الحجز ودفع العربون / إعدادات النقاط (داخل منطقة الدفع والحفظ)
@@ -683,7 +686,13 @@
       return toast('أدخل مبلغ العربون أو اختر «بدون عربون»', 'error');
     }
     if (_depMethod === 'wallet' && !deposit_wallet_id) {
-      return toast('يرجى اختيار المحفظة الإلكترونية للدفع المسبق للعربون', 'error');
+      const wSel = document.getElementById('rlvRsvWallet');
+      if (wSel) {
+        wSel.style.borderColor = '#dc2626';
+        wSel.style.boxShadow = '0 0 0 2px rgba(220,38,38,0.25)';
+        wSel.focus();
+      }
+      return toast('⚠️ يجب اختيار المحفظة الإلكترونية المراد الدفع إليها أولاً', 'error');
     }
 
     const cName = (typeof selectedCustomerData !== 'undefined' && selectedCustomerData?.name) || document.getElementById('customerName')?.value?.trim() || 'عميل';
@@ -855,6 +864,79 @@
     window.submitOrder = wrapped;
   }
 
+  window.loadRlvReservationForEdit = async function (editRsvId) {
+    const rid = Number(editRsvId || 0);
+    if (!rid) return false;
+    try {
+      const res = await fetch(`${apiBase()}/online-reservations/${rid}`, { headers: authHdr() });
+      const d = await res.json().catch(() => ({}));
+      const r = d.reservation || (d.id ? d : null);
+      if (!res.ok || !r) {
+        toast(d.error || 'تعذر تحميل بيانات الحجز للتعديل', 'error');
+        return false;
+      }
+      _rsvIdEditing = rid;
+      window.setRlvMode('reservation');
+      if (typeof closeModal === 'function') { try { closeModal('edit-orders-modal'); } catch (_) {} }
+      const b = document.getElementById('rlvConvertingBanner');
+      if (b) {
+        b.style.display = 'block';
+        b.innerHTML = `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;"><span><strong>✏️ وضع تعديل الحجز ${esc(r.reservation_number || ('#' + rid))}</strong> — العميل: ${esc(r.customer_name || '')} (${esc(r.customer_phone || '—')})</span><button type="button" class="btn btn-sm btn-outline" style="padding:2px 8px;font-size:0.74rem;min-height:auto;" onclick="window.cancelRlvReservationEdit && window.cancelRlvReservationEdit()">إلغاء</button></div>`;
+      }
+      try {
+        if (typeof selectedCustomerData !== 'undefined') {
+          selectedCustomerData = {
+            ...(selectedCustomerData || {}),
+            name: r.customer_name || 'عميل',
+            mainPhone: r.customer_phone || '',
+            address: r.customer_address || '',
+            extraPhones: Array.isArray(selectedCustomerData?.extraPhones) ? selectedCustomerData.extraPhones : [],
+            deliveryType: selectedCustomerData?.deliveryType || 'داخل صنعاء',
+            governorate: selectedCustomerData?.governorate || 'صنعاء'
+          };
+          if (typeof updateCustomerSummary === 'function') updateCustomerSummary();
+        }
+      } catch (_) {}
+      const nEl = document.getElementById('customerName') || document.getElementById('modal-customerName'); if (nEl && r.customer_name) nEl.value = r.customer_name;
+      const pEl = document.getElementById('customerPhone') || document.getElementById('modal-mainPhone'); if (pEl && r.customer_phone) pEl.value = r.customer_phone;
+      const aEl = document.getElementById('customerAddress') || document.getElementById('modal-address'); if (aEl && r.customer_address) aEl.value = r.customer_address;
+      const ntEl = document.getElementById('notes'); if (ntEl) ntEl.value = r.notes || '';
+      const activeItems = (r.items || []).filter(i => !i.status || i.status === 'active');
+      if (typeof cart !== 'undefined' && Array.isArray(cart)) {
+        cart.length = 0;
+        for (const it of activeItems) {
+          cart.push({
+            id: Number(it.product_id), product_id: Number(it.product_id),
+            name: it.product_name || 'منتج', product_name: it.product_name || 'منتج',
+            quantity: Number(it.quantity || 1), unit_price: Number(it.unit_price || 0),
+            price: Number(it.unit_price || 0), discount: 0,
+            variant_id: it.variant_id || null, variant_label: it.variant_label || null,
+            note: it.note || ''
+          });
+        }
+        if (typeof renderCart === 'function') renderCart();
+        if (typeof updateTotals === 'function') updateTotals();
+      }
+      if (r.customer_phone) await window.lookupRlvCustomerByPhone(r.customer_phone);
+      toast(`تم تحميل الحجز ${r.reservation_number || ('#' + rid)} للتعديل (${activeItems.length} أصناف)`, 'success');
+      return true;
+    } catch (err) {
+      console.error('loadRlvReservationForEdit error:', err);
+      toast('حدث خطأ أثناء تحميل الحجز للتعديل', 'error');
+      return false;
+    }
+  };
+
+  window.cancelRlvReservationEdit = function () {
+    _rsvIdEditing = null;
+    const b = document.getElementById('rlvConvertingBanner');
+    if (b) b.style.display = 'none';
+    if (window.location.search.includes('edit_reservation_id=')) {
+      try { window.history.replaceState({}, '', window.location.pathname); } catch (_) {}
+    }
+    toast('تم إلغاء وضع تعديل الحجز', 'info');
+  };
+
   async function prefillFromUrl() {
     const qs = new URLSearchParams(window.location.search);
     const mode = qs.get('mode');
@@ -870,42 +952,7 @@
       if (pEl && !pEl.value) pEl.value = phone;
     }
     if (editRsvId > 0) {
-      try {
-        const res = await fetch(`${apiBase()}/online-reservations/${editRsvId}`, { headers: authHdr() });
-        const d = await res.json();
-        const r = d.reservation;
-        if (r) {
-          _rsvIdEditing = editRsvId;
-          window.setRlvMode('reservation');
-          const b = document.getElementById('rlvConvertingBanner');
-          if (b) {
-            b.style.display = 'block';
-            b.innerHTML = `<strong>✏️ تعديل الحجز ${esc(r.reservation_number)}</strong> — العميل: ${esc(r.customer_name || '')} (${esc(r.customer_phone || '')})`;
-          }
-          if (typeof selectedCustomerData !== 'undefined') {
-            selectedCustomerData.name = r.customer_name || '';
-            selectedCustomerData.mainPhone = r.customer_phone || '';
-            selectedCustomerData.address = r.customer_address || '';
-          }
-          const nEl = document.getElementById('customerName'); if (nEl && r.customer_name) nEl.value = r.customer_name;
-          const pEl = document.getElementById('customerPhone'); if (pEl && r.customer_phone) pEl.value = r.customer_phone;
-          const aEl = document.getElementById('customerAddress'); if (aEl && r.customer_address) aEl.value = r.customer_address;
-          const ntEl = document.getElementById('notes'); if (ntEl && r.notes) ntEl.value = r.notes;
-          if (typeof cart !== 'undefined' && Array.isArray(cart)) {
-            cart.length = 0;
-            for (const it of (r.items || []).filter(i => i.status === 'active')) {
-              cart.push({
-                id: Number(it.product_id), product_id: Number(it.product_id),
-                name: it.product_name, product_name: it.product_name,
-                quantity: Number(it.quantity), unit_price: Number(it.unit_price),
-                price: Number(it.unit_price), discount: 0
-              });
-            }
-            if (typeof renderCart === 'function') renderCart();
-          }
-          if (r.customer_phone) await window.lookupRlvCustomerByPhone(r.customer_phone);
-        }
-      } catch (_) {}
+      await window.loadRlvReservationForEdit(editRsvId);
       return;
     }
     if (rsvId > 0) {
@@ -979,16 +1026,18 @@
   }
 
   async function boot() {
-    await loadSettingsAndWallets();
     injectTopSwitcher();
     injectCheckoutPanel();
-    const loyWrap = document.getElementById('rlvLoyaltyFieldsWrap');
-    if (loyWrap) loyWrap.style.display = _settings.feature_promotions_loyalty === false ? 'none' : 'block';
-    refreshWalletDropdown();
     bindAutoPhoneLookup();
     wrapSubmitOrder();
     wrapResetOrderForm();
     window.applyRlvOrderUiPrefs(true);
+    try {
+      await Promise.race([loadSettingsAndWallets(), new Promise(r => setTimeout(r, 3000))]);
+    } catch (_) {}
+    const loyWrap = document.getElementById('rlvLoyaltyFieldsWrap');
+    if (loyWrap) loyWrap.style.display = _settings.feature_promotions_loyalty === false ? 'none' : 'block';
+    refreshWalletDropdown();
     await prefillFromUrl();
     setTimeout(() => { wrapSubmitOrder(); wrapResetOrderForm(); window.applyRlvOrderUiPrefs(false); }, 800);
   }

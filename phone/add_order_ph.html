@@ -2364,6 +2364,10 @@
                 <span class="label" style="font-weight:800;">💳 المستحق</span>
                 <span class="value" id="cart-total">0.00 ريال</span>
             </div>
+            <div id="expected-profit-row" style="display:none;align-items:center;justify-content:space-between;gap:6px;padding:6px 10px;margin:4px 0 6px;border-radius:8px;background:rgba(16,185,129,0.09);border:1px solid rgba(16,185,129,0.3);font-size:0.78rem;">
+                <span style="font-weight:700;color:#047857;">📈 الربح المتوقع <small id="expected-cost-hint" style="font-weight:600;color:var(--muted);"></small></span>
+                <strong id="expected-profit-val" dir="ltr" style="color:#047857;font-size:0.84rem;">0.00 ريال</strong>
+            </div>
 
             <!-- طريقة الدفع -->
             <div class="payment-row">
@@ -4287,7 +4291,7 @@
             selects.forEach(id => {
                 const sel = document.getElementById(id);
                 if (sel) {
-                    sel.innerHTML = walletsCache.map(w =>
+                    sel.innerHTML = '<option value="">-- اختر المحفظة (مطلوب) --</option>' + walletsCache.map(w =>
                         `<option value="${w.id}">${w.name}</option>`
                     ).join('');
                 }
@@ -6196,6 +6200,8 @@
             if (cart.length === 0) {
                 const totalEl = document.getElementById('cart-total');
                 if (totalEl) totalEl.innerHTML = `0.00 ${currCode}`;
+                const profRow = document.getElementById('expected-profit-row');
+                if (profRow) profRow.style.display = 'none';
                 setElementValue('paid-amount', '0');
                 return;
             }
@@ -6224,6 +6230,41 @@
 
             const totalEl = document.getElementById('cart-total');
             if (totalEl) totalEl.innerHTML = `${formatPosMoney(totalDisplay)} ${currCode}`;
+
+            // عرض الربح المتوقع من الفاتورة للجميع في شاشة إنشاء الطلب السحابية
+            try {
+                const profRow = document.getElementById('expected-profit-row');
+                const profValEl = document.getElementById('expected-profit-val');
+                const costHintEl = document.getElementById('expected-cost-hint');
+                if (profRow && profValEl) {
+                    const prodsSrc = (typeof productsCache !== 'undefined' && Array.isArray(productsCache)) ? productsCache : ((typeof allProducts !== 'undefined' && Array.isArray(allProducts)) ? allProducts : []);
+                    const totalCostBase = cart.reduce((s, item) => {
+                        const qty = Number(item.quantity) || 0;
+                        let uCost = Number(item.cost);
+                        if (!Number.isFinite(uCost) || uCost <= 0) {
+                            const pMatch = prodsSrc.find(p => Number(p.id) === Number(item.id || item.product_id));
+                            uCost = Number(pMatch?.cost || 0);
+                            if (item.variant_id && pMatch && Array.isArray(pMatch.variants)) {
+                                const vMatch = pMatch.variants.find(v => Number(v.id) === Number(item.variant_id));
+                                if (vMatch && Number(vMatch.cost) > 0) uCost = Number(vMatch.cost);
+                            }
+                        }
+                        return s + (Math.max(0, uCost) * qty);
+                    }, 0);
+                    const netRevBase = Math.max(0, subtotal - discountAmount);
+                    const profitBase = netRevBase - totalCostBase;
+                    const profitDisp = profitBase / rate;
+                    const costDisp = totalCostBase / rate;
+                    const marginPct = netRevBase > 0.001 ? Math.round((profitBase / netRevBase) * 100) : 0;
+                    const isLoss = profitBase < -0.001;
+                    profRow.style.display = 'flex';
+                    profRow.style.background = isLoss ? 'rgba(239,68,68,0.1)' : 'rgba(16,185,129,0.09)';
+                    profRow.style.borderColor = isLoss ? 'rgba(239,68,68,0.35)' : 'rgba(16,185,129,0.3)';
+                    profValEl.style.color = isLoss ? '#dc2626' : '#047857';
+                    profValEl.textContent = `${profitDisp >= 0 ? '+' : ''}${formatPosMoney(profitDisp)} ${currCode} (${marginPct}%)`;
+                    if (costHintEl) costHintEl.textContent = `(التكلفة: ${formatPosMoney(costDisp)})`;
+                }
+            } catch (_) {}
 
             // ===== نفس منطق isPrepaid الحالي بدون تغيير =====
             const paymentMethod = document.getElementById('payment-method')?.value;
@@ -6485,7 +6526,7 @@
                             <div style="color:var(--muted);font-size:0.73rem;">إجمالي: ${formatPosMoney(rv.total_amount || 0)} | العربون: <strong style="color:${hasDep ? '#15803d' : '#64748b'};">${hasDep ? formatPosMoney(dep) : 'بدون'}</strong></div>
                         </div>
                         <div style="display:flex;gap:4px;flex-shrink:0;align-items:center;">
-                            ${isOpen ? `<a class="btn btn-sm btn-primary" style="${cBtn}" href="/phone/add_order_ph.html?edit_reservation_id=${Number(rv.id)}"><i class="fas fa-edit"></i> تعديل</a>` : ''}
+                            ${isOpen ? `<button type="button" class="btn btn-sm btn-primary" style="${cBtn}" onclick="window.loadRlvReservationForEdit && window.loadRlvReservationForEdit(${Number(rv.id)})"><i class="fas fa-edit"></i> تعديل</button>` : ''}
                             <button type="button" class="btn btn-sm btn-warning" style="${cBtn}" onclick="window.printRlvReservationReceipt && window.printRlvReservationReceipt(window.__recentReservationsMap.get(${Number(rv.id)}))"><i class="fas fa-print"></i> إيصال</button>
                             <a class="btn btn-sm btn-outline" style="${cBtn}" href="/phone/rlv.html">إدارة</a>
                         </div>
@@ -6940,7 +6981,11 @@
             // دفع مسبق كامل عبر المحفظة
             prepaid_payment_method = 'wallet';
             prepaid_wallet_id = document.getElementById('wallet-select')?.value;
-            if (!prepaid_wallet_id) return showToast('اختر المحفظة', 'warning');
+            if (!prepaid_wallet_id) {
+                const wEl = document.getElementById('wallet-select');
+                if (wEl) { wEl.style.borderColor = '#dc2626'; wEl.style.boxShadow = '0 0 0 2px rgba(220,38,38,0.25)'; wEl.focus(); }
+                return showToast('⚠️ يجب اختيار المحفظة المراد الدفع إليها أولاً', 'warning');
+            }
             wallet_currency_id = parseInt(document.getElementById('wallet-currency-select')?.value);
             if (!wallet_currency_id) return showToast('اختر عملة المحفظة', 'warning');
             prepaid_wallet_amount = parseFloat(document.getElementById('paid-amount')?.value) || 0;
@@ -6959,6 +7004,11 @@
             prepaid_cash_amount = parseFloat(document.getElementById('cash-paid')?.value) || 0;
             prepaid_wallet_amount = parseFloat(document.getElementById('wallet-paid')?.value) || 0;
             prepaid_wallet_id = document.getElementById('mixed-wallet')?.value;
+            if (!prepaid_wallet_id) {
+                const mwEl = document.getElementById('mixed-wallet');
+                if (mwEl) { mwEl.style.borderColor = '#dc2626'; mwEl.style.boxShadow = '0 0 0 2px rgba(220,38,38,0.25)'; mwEl.focus(); }
+                return showToast('⚠️ يجب اختيار المحفظة للدفع المختلط أولاً', 'warning');
+            }
             cash_currency_id = parseInt(document.getElementById('mixed-cash-currency')?.value);
             wallet_currency_id = parseInt(document.getElementById('mixed-wallet-currency')?.value);
             if (prepaid_wallet_amount <= 0) return showToast('أدخل المبلغ المدفوع مسبقاً بالمحفظة', 'warning');
