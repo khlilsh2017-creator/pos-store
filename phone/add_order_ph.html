@@ -5776,7 +5776,8 @@
                     <div class="detail-row"><span class="label">الباركود</span><span class="value">${p.barcode || '---'}</span></div>
                     <div class="detail-row"><span class="label">سعر البيع</span><span class="value">${formatPosMoney((p.price||0))} ريال</span></div>
                     <div class="detail-row"><span class="label">سعر التكلفة</span><span class="value">${formatPosMoney((p.cost||0))} ريال</span></div>
-                    <div class="detail-row"><span class="label">المخزون</span><span class="value">${formatPosQuantity(p.stock_quantity||0)}</span></div>
+                    <div class="detail-row"><span class="label">المخزون</span><span class="value">${Number(p.is_set) === 1 && p.smart_stock_display ? escapeHTML(p.smart_stock_display) : (Number(p.is_bundle) === 1 ? `${formatPosQuantity(p.available_bundle_qty ?? 0)} عرض متاح` : formatPosQuantity(p.stock_quantity||0))}</span></div>
+                    ${Number(p.is_set) === 1 && Array.isArray(p.variants) && p.variants.length ? `<div class="detail-row" style="align-items:flex-start;"><span class="label">مقاسات الطقم</span><span class="value" style="display:flex;flex-direction:column;gap:3px;">${p.variants.map(v => `<span><strong>${escapeHTML(v.label || '')}</strong> — المتاح: ${formatPosQuantity(v.stock_quantity || 0)} — ${formatPosMoney(v.selling_price ?? p.price ?? 0)}</span>`).join('')}</span></div>` : ''}
                     <div style="border-top:2px solid var(--border);padding-top:8px;margin-top:8px;">
                         <h4 style="font-size:0.8rem;font-weight:700;margin-bottom:6px;"><i class="fas fa-truck"></i> الموردون</h4>
                         ${suppliersHtml}
@@ -5921,7 +5922,9 @@
             if (!item) return;
             editingCartIndex = index;
             const product = productsCache.find(p => p.id === item.id);
-            const stock = product ? (Number(product.is_bundle) === 1 ? Number(product.available_bundle_qty ?? product.stock_quantity ?? 0) : (product.stock_quantity || 0)) : 999;
+            const stock = item.variant_stock !== undefined && item.variant_stock !== null
+                ? Number(item.variant_stock)
+                : (product ? (Number(product.is_bundle) === 1 ? Number(product.available_bundle_qty ?? product.stock_quantity ?? 0) : (Number(product.is_set) === 1 && product.available_sets !== undefined ? Number(product.available_sets) : (product.stock_quantity || 0))) : 999);
             const content = document.getElementById('edit-cart-item-content');
             if (!content) return;
             const discount = item.discount || 0;
@@ -5957,7 +5960,9 @@
             if (index < 0 || index >= cart.length) return showToast('خطأ في التعديل', 'error');
             const item = cart[index];
             const product = productsCache.find(p => p.id === item.id);
-            const stock = product ? (Number(product.is_bundle) === 1 ? Number(product.available_bundle_qty ?? product.stock_quantity ?? 0) : (product.stock_quantity || 0)) : 999;
+            const stock = item.variant_stock !== undefined && item.variant_stock !== null
+                ? Number(item.variant_stock)
+                : (product ? (Number(product.is_bundle) === 1 ? Number(product.available_bundle_qty ?? product.stock_quantity ?? 0) : (Number(product.is_set) === 1 && product.available_sets !== undefined ? Number(product.available_sets) : (product.stock_quantity || 0))) : 999);
             
             if (qty <= 0) return showToast('الكمية يجب أن تكون أكبر من صفر', 'warning');
             if (product && Number(product.is_decimal_allowed) !== 1 && !Number.isInteger(qty)) return showToast('هذا المنتج لا يسمح بالكمية العشرية', 'warning');
@@ -6048,7 +6053,9 @@
             const item = cart[index];
             const product = productsCache.find(p => p.id === item.id);
             if (!product) return;
-            const stock = Number(item.variant_stock ?? product.stock_quantity ?? 0);
+            const stock = item.variant_stock !== undefined && item.variant_stock !== null
+                ? Number(item.variant_stock)
+                : (Number(product.is_bundle) === 1 ? Number(product.available_bundle_qty ?? 0) : (Number(product.is_set) === 1 && product.available_sets !== undefined ? Number(product.available_sets) : Number(product.stock_quantity ?? 0)));
             const newQty = item.quantity + delta;
             if (newQty < 1) { 
                 removeItem(index);

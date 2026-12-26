@@ -379,7 +379,11 @@
     const total = Number(data.total ?? data.total_amount ?? 0) || 0;
     const grossSubtotal = items.reduce((sum, item) => sum + ((Number(item.unit_price ?? item.price) || 0) * (Number(item.quantity) || 0)), 0);
     const itemDiscountTotal = items.reduce((sum, item) => sum + ((Number(item.discount || item.discount_amount) || 0) * (Number(item.quantity) || 0)), 0);
-    const subtotal = Number(data.gross_subtotal ?? data.subtotal ?? grossSubtotal) || 0;
+    const subtotal = (data.gross_subtotal !== undefined && data.gross_subtotal !== null && data.gross_subtotal !== '')
+      ? (Number(data.gross_subtotal) || 0)
+      : (itemDiscountTotal > 0 && grossSubtotal > 0
+        ? grossSubtotal
+        : (Number(data.subtotal ?? grossSubtotal) || 0));
     const discount = Number(data.discount || data.discount_amount || 0) || 0;
     const tax = Number(data.tax || 0) || 0;
     const additional = Number(data.additional ?? data.delivery_fee ?? 0) || 0;
